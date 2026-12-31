@@ -296,13 +296,17 @@ function desenharDragao() {
   c.save();
   c.translate(ave.x, ave.y);
   c.rotate(Math.max(-.4, Math.min(1.2, ave.v / 500)));
-  const forma = (cor, pontos_) => { c.fillStyle = cor; c.beginPath(); pontos_.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); c.fill(); };
+  const LIN = cenario.bambuLinha || "#0b1026";   // mesmo contorno dos canos
+  const acabar = () => { c.strokeStyle = LIN; c.lineWidth = 2.6; c.lineJoin = "round"; c.stroke(); };
+  const forma = (cor, pontos_) => { c.fillStyle = cor; c.beginPath(); pontos_.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); c.fill(); acabar(); };
+  const circulo = (x, y, r, cor) => { c.fillStyle = cor; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); if (r > 4) { c.beginPath(); c.arc(x, y, r, 0, 7); acabar(); } };
   const asa = estado === "fim" ? 4 : Math.sin(tempo * 18) * 9;
   forma(d.asaT, [[-2, -6], [-20, -18 + asa], [-13, -8 + asa / 2], [-18, -3 + asa / 2], [-6, 0]]);  // asa de trás
   c.strokeStyle = d.cauda; c.lineWidth = 6; c.lineCap = "round";
   c.beginPath(); c.moveTo(-8, 6); c.quadraticCurveTo(-22, 14, -25, 2); c.stroke();                   // rabo
   forma(d.chifre, [[-28, 5], [-25, -6], [-21, 4]]);
   circulo(-2, 3, 12, d.corpo);                                   // corpo
+  circulo(-6, -2, 3.2, "#ffffff55");                            // brilho liso
   circulo(0, 7, 7, d.barriga);                                   // barriga
   forma(d.chifre, [[3, -14], [2, -23], [9, -15]]);               // chifres
   forma(d.chifre, [[10, -15], [14, -23], [16, -12]]);
