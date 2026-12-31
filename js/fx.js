@@ -205,6 +205,7 @@ const MASTER_VOL = 0.55;
 const MUSIC_VOL = 0.5;
 const LOOK = 0.2;           // segundos de antecedencia do agendador
 let actx = null, master = null, muted = false, noiseBuf = null, sess = null;
+let musicOn = true, sfxOn = true;   // configurações do jogador: música de fundo e efeitos
 
 function ensure(){
   if (actx) return true;
@@ -319,9 +320,9 @@ const SFX = {
 // Trilhas originais (semitons relativos a 'root'; -99 = pausa). 32 passos de 1/16 = 2 compassos.
 const R = -99;
 const WORLDS = [
-  // 0 jardim de dia: do maior, alegre
-  {root:60, bpm:128, wave:'square', bass:[0,7], kick:8, hat:1,
-   mel:[0,R,4,R, 7,R,9,7, 4,R,2,R, 0,R,R,R,  5,R,7,R, 9,R,12,R, 11,R,9,R, 7,R,4,R]},
+  // 0 jardim de dia: trilha original, animada e saltitante (melodia própria, estilo 8 bits de plataforma)
+  {root:60, bpm:150, wave:'square', bass:[0,7], kick:4, hat:1,
+   mel:[4,R,7,9, 12,R,9,7, 4,R,5,7, 9,R,R,R,  11,R,12,R, 9,R,7,R, 5,R,4,R, 2,R,R,R]},
   // 1 por do sol: la menor, mais lenta e melancolica
   {root:69, bpm:108, wave:'square', bass:[0,5], kick:8, hat:0.6,
    mel:[7,R,R,8, 7,R,5,R, 3,R,R,R, 5,R,7,R,  8,R,R,7, 5,R,3,R, 0,R,R,R, 3,R,5,R]},
@@ -388,7 +389,7 @@ const audio = {
 
   play(name){
     try {
-      if (!ensure() || muted) return;
+      if (!ensure() || muted || !sfxOn) return;
       const f = SFX[name];
       if (!f) return;
       resume();
@@ -400,6 +401,7 @@ const audio = {
     try {
       if (!ensure()) return;
       if (!on) { stopMusic(0.06); return; }
+      if (!musicOn) return;
       resume();
       const w = WORLDS[((world|0)%4 + 4) % 4];
       stopMusic(0.04); // troca: a trilha antiga some antes da nova
@@ -414,6 +416,13 @@ const audio = {
       tick(s);
     } catch(e) {}
   },
+
+  setMusicOn(b){
+    musicOn = !!b;
+    if (!musicOn) { try { stopMusic(0.06); } catch(e) {} }
+  },
+
+  setSfxOn(b){ sfxOn = !!b; },
 
   setMuted(b){
     muted = !!b;

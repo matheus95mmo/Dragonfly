@@ -62,7 +62,9 @@ function ler(k) { try { return localStorage.getItem(k); } catch (e) { return nul
 function lerJSON(k, padrao) { try { return JSON.parse(ler(k)) || padrao; } catch (e) { return padrao; } }
 
 let recorde = Number(ler("dragaozinho.recorde")) || 0;
-let mudo = ler("dragaozinho.mudo") === "1";
+const padraoLigado = ler("dragaozinho.mudo") === "1" ? "0" : "1";   // migra a antiga opção "Som"
+let musicaOn = (ler("dragaozinho.musica") ?? padraoLigado) === "1";
+let efeitosOn = (ler("dragaozinho.efeitos") ?? padraoLigado) === "1";
 let creditos = Number(ler("dragaozinho.creditos")) || 0;
 let donos = lerJSON("dragaozinho.donos", ["dragao:roxo", "cenario:dia"]);
 let equipado = lerJSON("dragaozinho.equipado", { dragao: "roxo", cenario: "dia" });
@@ -121,7 +123,7 @@ function reiniciar() {
 // ---------- Som ----------
 let audio;
 function bip(freq, dur, tipo = "sine", vol = .12) {
-  if (mudo) return;
+  if (!efeitosOn) return;
   try {
     audio = audio || new (window.AudioContext || window.webkitAudioContext)();
     if (audio.state === 'suspended') audio.resume();   // só retoma quando estiver parado
@@ -147,7 +149,7 @@ function novoBambu(x) {
 }
 
 function tocar() {
-  if (estado === "loja" || estado === "ranking") return;
+  if (estado === "loja" || estado === "ranking" || estado === "config") return;
   if (estado === "pausa") { estado = "voando"; musicaJogo(true); return; }
   if (estado === "fim") { if (tempo - fimEm > .6) reiniciar(); return; }
   if (estado === "inicio") { estado = "voando"; novoBambu(L + 80); musicaJogo(true); }
@@ -181,7 +183,7 @@ function passo(dt) {
   ave.py = ave.y; for (const b of bambus) b.px = b.x;   // posição anterior, para suavizar o desenho
   tempo += dt;
   if (estado === "inicio") { ave.y = A * .45 + Math.sin(tempo * 3) * 8; return; }
-  if (estado === "pausa" || estado === "loja" || estado === "ranking") return;
+  if (estado === "pausa" || estado === "loja" || estado === "ranking" || estado === "config") return;
 
   ave.v = Math.min(ave.v + GRAVIDADE * dt, 620);
   ave.y += ave.v * dt;
@@ -423,6 +425,7 @@ function desenhar() {
   }
   if (estado === "loja") { desenharLoja(); return; }
   if (estado === "ranking") { desenharRanking(); return; }
+  if (estado === "config") { desenharConfig(); return; }
   if (estado === "inicio") {
     texto("DragonFly", A * .25, 46, "#ffe14d");
     texto("Toque para voar", A * .6, 22);
@@ -472,14 +475,41 @@ addEventListener("pointerdown", e => {
 addEventListener("keydown", e => {
   if ((e.code === "Space" || e.code === "ArrowUp") && e.target !== botaoSom && e.target !== inputNome) { e.preventDefault(); if (!e.repeat) tocar(); }
 });
-function mostrarSom() { botaoSom.textContent = mudo ? "Som: não" : "Som: sim"; }
-botaoSom.addEventListener("click", () => { mudo = !mudo; if (window.DF && DF.audio) DF.audio.setMuted(mudo); if (mudo) musicaJogo(false); else if (estado === "voando") musicaJogo(true); guardar("dragaozinho.mudo", mudo ? "1" : "0"); mostrarSom(); botaoSom.blur(); });
+function mostrarSom() { botaoSom.textContent = "Configurações"; }
+function abrirConfig() {
+  if (estado === "config") return;
+  voltarA = estado; estado = "config";
+  if (voltarA === "voando") musicaJogo(false);
+}
+function fecharConfig() {
+  botoes = []; estado = voltarA;   // não deixa botões antigos respondendo ao toque
+  if (estado === "voando") musicaJogo(true);
+}
+function alternarMusica() {
+  musicaOn = !musicaOn; guardar("dragaozinho.musica", musicaOn ? "1" : "0");
+  DF.audio.setMusicOn(musicaOn);
+  if (musicaOn && estado === "voando") musicaJogo(true);
+}
+function alternarEfeitos() {
+  efeitosOn = !efeitosOn; guardar("dragaozinho.efeitos", efeitosOn ? "1" : "0");
+  DF.audio.setSfxOn(efeitosOn);
+}
+function desenharConfig() {
+  c.fillStyle = "#0b1026cc"; c.fillRect(0, 0, L, A);
+  texto("Configurações", A * .22, 36, "#ffe14d");
+  botao("Música: " + (musicaOn ? "sim" : "não"), (L - 220) / 2, A * .36, 220, 46, alternarMusica, musicaOn ? "#ffe14d" : "#ffffffdd");
+  texto("música de fundo do voo", A * .36 + 62, 13, "#ffffffdd");
+  botao("Efeitos: " + (efeitosOn ? "sim" : "não"), (L - 220) / 2, A * .36 + 84, 220, 46, alternarEfeitos, efeitosOn ? "#ffe14d" : "#ffffffdd");
+  texto("sons de toque e de cano", A * .36 + 146, 13, "#ffffffdd");
+  botao("Voltar", (L - 160) / 2, A * .36 + 184, 160, 44, fecharConfig, "#ffb4a2");
+}
+botaoSom.addEventListener("click", () => { abrirConfig(); botaoSom.blur(); });
 function pausar() { if (estado === "voando") { estado = "pausa"; musicaJogo(false); } }
 document.addEventListener("visibilitychange", () => { if (document.hidden) pausar(); });
 addEventListener("resize", () => { ajustar(); if (estado === "inicio") reiniciar(); else pausar(); });
 
 mostrarSom();
-if (window.DF && DF.audio) DF.audio.setMuted(mudo);
+if (window.DF && DF.audio) { DF.audio.setMusicOn(musicaOn); DF.audio.setSfxOn(efeitosOn); }
 ajustar();
 reiniciar();
 
@@ -488,7 +518,7 @@ window.claude?.hot?.snapshot(() => ({ estado, ave, bambus, pontos, tempo, fimEm 
 function retomar(d) {
   if (d && d.ave) {
     ({ estado, ave, bambus, pontos, tempo, fimEm } = d);
-    if (estado === "loja" || estado === "ranking") estado = "inicio";
+    if (estado === "loja" || estado === "ranking" || estado === "config") estado = "inicio";
     pausar();
   }
 }
@@ -497,7 +527,7 @@ if (window.claude?.hot?.ready) window.claude.hot.ready(retomar); else retomar(wi
 const PASSO = 1 / 120;
 let antes = performance.now(), sobra = 0;
 let ultimoDesenho = 0;
-const VERSAO_JOGO = 'v6';
+const VERSAO_JOGO = 'v7';
 const INTERVALO_DESENHO = 0;   // sem limite: desenha a cada quadro da tela (60 ou mais); a física segue no passo fixo
 function quadro(agora) {
   sobra += Math.min(.1, (agora - antes) / 1000);
