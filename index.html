@@ -313,10 +313,13 @@ function desenharDragao() {
   const acabar = () => { c.strokeStyle = LIN; c.lineWidth = 2.6; c.lineJoin = "round"; c.stroke(); };
   const forma = (cor, pontos_) => { c.fillStyle = cor; c.beginPath(); pontos_.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); c.fill(); acabar(); };
   const circulo = (x, y, r, cor) => { c.fillStyle = cor; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); if (r > 4) { c.beginPath(); c.arc(x, y, r, 0, 7); acabar(); } };
-  const asa = estado === "fim" ? 4 : Math.sin(tempo * 18) * 9;
+  // batida: forte logo após o toque e se desfaz aos poucos; planando na descida
+  const batida = Math.max(0, 1 - (tempo - ultimoToque) / .6);
+  const planando = Math.max(0, Math.min(1, ave.v / 620));
+  const asa = estado === "fim" ? 4 : Math.sin(tempo * (16 + 6 * batida)) * (6 + 9 * batida) - 4 * planando;
   forma(d.asaT, [[-2, -6], [-20, -18 + asa], [-13, -8 + asa / 2], [-18, -3 + asa / 2], [-6, 0]]);  // asa de trás
   c.strokeStyle = d.cauda; c.lineWidth = 6; c.lineCap = "round";
-  c.beginPath(); c.moveTo(-8, 6); c.quadraticCurveTo(-22, 14, -25, 2); c.stroke();                   // rabo
+  c.beginPath(); c.moveTo(-8, 6); c.quadraticCurveTo(-22, 14 + Math.sin(tempo * 7) * 2, -25, 2 + Math.sin(tempo * 7 + 1) * 1.5); c.stroke();                   // rabo
   forma(d.chifre, [[-28, 5], [-25, -6], [-21, 4]]);
   circulo(-2, 3, 12, d.corpo);                                   // corpo
   circulo(-6, -2, 3.2, "#ffffff55");                            // brilho liso
@@ -494,7 +497,7 @@ if (window.claude?.hot?.ready) window.claude.hot.ready(retomar); else retomar(wi
 const PASSO = 1 / 120;
 let antes = performance.now(), sobra = 0;
 let ultimoDesenho = 0;
-const VERSAO_JOGO = 'v5';
+const VERSAO_JOGO = 'v6';
 const INTERVALO_DESENHO = 0;   // sem limite: desenha a cada quadro da tela (60 ou mais); a física segue no passo fixo
 function quadro(agora) {
   sobra += Math.min(.1, (agora - antes) / 1000);
