@@ -53,6 +53,7 @@ const DRAGOES = {
   pomba:   { nome: "Pomba branca", preco: 50, desenho: "pomba", corpo: "#ffffff", cauda: "#e3ecf8", asaT: "#c5d6ee", asaF: "#f6faff" },
   morcego: { nome: "Morcego",   preco: 50, desenho: "morcego", corpo: "#8672c4", cauda: "#5f4d9c", asaT: "#a24f8e", asaF: "#c768a4" },
   papai:   { nome: "Papai Noel", preco: 80, desenho: "papai", corpo: "#e23b42" },
+  moto:    { nome: "Moto de luz", preco: 80, desenho: "moto", corpo: "#5a6ee0", luz: "#5ff2ff" },   // desenho próprio
 };
 const CENARIOS = {   // as cores de cada cenário ficam em js/arte.js
   dia:        { nome: "Dia de sol",         musica: 0, preco: 0 },
@@ -61,6 +62,7 @@ const CENARIOS = {   // as cores de cada cenário ficam em js/arte.js
   caverna:    { nome: "Caverna de cristal", musica: "caverna", preco: 45 },
   neve:       { nome: "Inverno",            musica: "neve", preco: 50 },
   natal:      { nome: "Natal",              musica: "natal", preco: 60 },
+  neon:       { nome: "Cidade neon",        musica: "neon", preco: 60 },
 };
 
 function guardar(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
@@ -77,6 +79,7 @@ let equipado = lerJSON("dragaozinho.equipado", { dragao: "roxo", cenario: "dia" 
 let dragao, cenario;                 // visuais atuais
 let ultimoToque = -9, estado, ave, bambus, pontos, tempo = 0, fimEm = 0, creditosRodada = 0, voltarA = "inicio", abaLoja = "dragao";
 let botoes = [];
+let trilha = [];                     // caminho recente da moto de luz: [distância, altura]
 let diag = ler("dragaozinho.diag") === "1";
 let diagToques = [], diagQuadroMax = 0, diagFps = 0, diagTratamento = 0, diagQuadros = [];
 let diagDesenhos = [], diagDesenhosPs = 0, diagAntesQuadro = 0, diagGapMax = 0, diagToqueT = -1e9;
@@ -207,6 +210,7 @@ function reiniciar() {
   bambus = [];
   pontos = 0;
   creditosRodada = 0;
+  trilha = [];
 }
 
 // ---------- Som ----------
@@ -443,10 +447,23 @@ function movimento() {
   if (voando || estado === "inicio") asaFase += (9 + 9 * batidaVis) * dt;
   const amp = .34 + .42 * batidaVis, base = .38 + .3 * Math.max(0, caiVis);
   const onda = f => base + amp * Math.sin(f), curva = f => -amp * Math.cos(f);
-  return { s: onda(asaFase), at: curva(asaFase), s2: onda(asaFase - .3), at2: curva(asaFase - .3), tempo, fim, cai: caiVis };
+  return { s: onda(asaFase), at: curva(asaFase), s2: onda(asaFase - .3), at2: curva(asaFase - .3), tempo, fim, cai: caiVis, bat: fim ? 0 : batidaVis, voo: true };
+}
+
+// Rastro de luz da moto: guarda por onde ela passou (só desenho) e some quando ela bate.
+function desenharRastro() {
+  if (!dragao.luz) return;
+  const u = trilha[0];
+  if (u && distancia < u[0]) trilha = [];
+  if (estado !== "fim" && (!u || distancia - u[0] >= 4)) { trilha.unshift([distancia, ave.y]); if (trilha.length > 36) trilha.pop(); }
+  const x0 = ave.x - 15, pts = [];
+  for (const [d, y] of trilha) { const x = ave.x - (distancia - d); if (x < x0 - 3) pts.push([x, y + 7]); }
+  if (estado !== "fim") pts.unshift([x0, ave.y + 7 - Math.sin(angVis) * 15]);
+  ARTE.rastro(c, pts, dragao.luz, estado === "fim" ? 1 - (tempo - fimEm) / .4 : 1);
 }
 
 function desenharPersonagem() {
+  desenharRastro();
   ARTE.personagem(c, DRAGOES[equipado.dragao] ? equipado.dragao : "roxo", dragao, ave.x, ave.y, anguloVisual(), movimento());
 }
 
@@ -629,7 +646,7 @@ if (window.claude?.hot?.ready) window.claude.hot.ready(retomar); else retomar(wi
 const PASSO = 1 / 120;
 let antes = performance.now(), sobra = 0;
 let ultimoDesenho = 0, ultimoQuadro = 0, somaQ = 0, nQ = 0;
-const VERSAO_JOGO = 'v17';
+const VERSAO_JOGO = 'v18';
 const INTERVALO_DESENHO = 0;   // sem limite: desenha a cada quadro da tela (60 ou mais); a física segue no passo fixo
 function quadro(agora) {
   sobra += Math.min(.1, (agora - antes) / 1000);
