@@ -55,12 +55,12 @@ const DRAGOES = {
   papai:   { nome: "Papai Noel", preco: 80, desenho: "papai", corpo: "#e23b42" },
 };
 const CENARIOS = {   // as cores de cada cenário ficam em js/arte.js
-  dia:        { nome: "Dia de sol",         mundo: 0, preco: 0 },
-  entardecer: { nome: "Entardecer",         mundo: 1, preco: 20 },
-  noite:      { nome: "Noite estrelada",    mundo: 3, preco: 35 },
-  caverna:    { nome: "Caverna de cristal", mundo: 2, preco: 45 },
-  neve:       { nome: "Inverno",            mundo: 0, preco: 50 },
-  natal:      { nome: "Natal",              mundo: 0, preco: 60 },
+  dia:        { nome: "Dia de sol",         musica: 0, preco: 0 },
+  entardecer: { nome: "Entardecer",         musica: "entardecer", preco: 20 },
+  noite:      { nome: "Noite estrelada",    musica: "noite", preco: 35 },
+  caverna:    { nome: "Caverna de cristal", musica: "caverna", preco: 45 },
+  neve:       { nome: "Inverno",            musica: "neve", preco: 50 },
+  natal:      { nome: "Natal",              musica: "natal", preco: 60 },
 };
 
 function guardar(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
@@ -198,7 +198,7 @@ function yTitulo() { return TOPO ? Math.max(A * .12, TOPO + 74) : A * .12; }
 
 function musicaJogo(on) {
   if (!window.DF || !DF.audio) return;
-  if (on) DF.audio.music(true, cenario.mundo ?? 0);
+  if (on) DF.audio.music(true, cenario.musica ?? 0);
   else DF.audio.music(false);
 }
 
@@ -641,7 +641,7 @@ if (window.claude?.hot?.ready) window.claude.hot.ready(retomar); else retomar(wi
 const PASSO = 1 / 120;
 let antes = performance.now(), sobra = 0;
 let ultimoDesenho = 0, ultimoQuadro = 0, somaQ = 0, nQ = 0;
-const VERSAO_JOGO = 'v15';
+const VERSAO_JOGO = 'v16';
 const INTERVALO_DESENHO = 0;   // sem limite: desenha a cada quadro da tela (60 ou mais); a física segue no passo fixo
 function quadro(agora) {
   sobra += Math.min(.1, (agora - antes) / 1000);

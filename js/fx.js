@@ -348,6 +348,102 @@ function schedStep(s,t,step){
   if (w.hat > 0 && p%2 === 1) noise(s.bus,t,0.03,0.05*w.hat,'highpass',7000,null,s.set);
 }
 
+// ---------------------------------------------------------------- MUSICAS POR CENARIO
+// O dia usa a trilha original acima. As outras sao escritas em notas: "Nota:duracao" em passos, "-" = pausa.
+// "Jingle Bells" (1857) e de dominio publico; o arranjo e as demais melodias sao proprios.
+const MUSICAS = {
+  // fim de tarde: calma, um pouco nostalgica
+  entardecer: { vol: 1.25, bpm: 96, div: 4, voz: 'suave', acordes: 'Dm7 A#M7 FM7 C7 Dm7 A#M7 Gm7 A7',
+    mel: '-:2 D5:2 F5:2 A5:6 G5:4  F5:6 D5:2 F5:8  -:2 C5:2 F5:2 A5:4 G5:2 F5:4  E5:6 G5:2 E5:8  -:2 D5:2 F5:2 A5:6 C6:4  A#5:6 A5:2 F5:8  -:2 A#4:2 D5:2 G5:4 F5:2 D5:4  C#5:6 E5:2 A4:8',
+    baixo: 'r.....q.r.....q.', acorde: 'x.....x...x.....', bumbo: 'x.......x.......', chiado: '..x...x...x...x.', estalo: '....x.......x...', forca: .5 },
+  // noite: pesada, baixo galopado e guitarra
+  noite: { vol: 1.3, bpm: 140, div: 4, voz: 'guitarra', acordes: 'E5 E5 C5 D5 E5 G5 C5 B5',
+    mel: 'E5:4 -:2 G5:2 F#5:4 D5:4  E5:8 B4:4 D5:4  C5:4 -:2 E5:2 G5:4 E5:4  F#5:6 D5:2 A5:8  B5:4 -:2 A5:2 G5:4 E5:4  G5:6 F#5:2 D5:8  E5:4 G5:4 C6:4 B5:4  B5:6 A5:2 D#5:4 F#5:4',
+    baixo: 'r.rrr.rrr.rrr.rr', serra: 1, parede: 1, bumbo: 'x..x....x.x.....', chiado: 'x.x.x.x.x.x.x.x.', caixa: '....x.......x...', forca: 1 },
+  // caverna: misteriosa, com eco
+  caverna: { vol: 1.1, bpm: 92, div: 4, voz: 'sino', eco: 1, acordes: 'Dm Dm A#M C Gm Dm A#M A',
+    mel: 'D5:6 F5:2 A5:8  G5:4 F5:4 E5:8  D5:6 F5:2 A#5:8  A5:4 G5:4 E5:8  G5:6 A#5:2 D6:8  A5:4 F5:4 D5:8  F5:6 D5:2 A#4:8  C#5:8 E5:8',
+    baixo: 'R...............', arpejo: 'x.x.x.x.x.x.x.x.', bumbo: 'x.........x.....', chiado: '......x.......x.', forca: .7 },
+  // inverno: caixinha de musica
+  neve: { vol: 1.25, bpm: 104, div: 4, voz: 'sino', acordes: 'G D Em C G D C D',
+    mel: 'D5:4 G5:4 B5:4 D6:4  C6:4 B5:2 A5:2 F#5:8  E5:4 G5:4 B5:6 A5:2  G5:4 E5:4 C5:8  D5:4 G5:4 B5:4 G6:4  F#6:4 D6:4 A5:8  E6:4 D6:2 C6:2 G5:4 A5:4  A5:6 F#5:2 D5:8',
+    baixo: 'r.......q.......', arpejo: 'x.x.x.x.x.x.x.x.', bumbo: 'x.......x.......', chiado: '..x...x...x...x.', forca: .35 },
+  // Natal: Jingle Bells com guizos
+  natal: { vol: 1.4, bpm: 184, div: 2, voz: 'natal', acordes: 'C C C C F C D7 G C C C C F C G C',
+    mel: 'E5:2 E5:2 E5:4  E5:2 E5:2 E5:4  E5:2 G5:2 C5:3 D5:1  E5:8  F5:2 F5:2 F5:3 F5:1  F5:2 E5:2 E5:2 E5:1 E5:1  E5:2 D5:2 D5:2 E5:2  D5:4 G5:4 ' +
+         'E5:2 E5:2 E5:4  E5:2 E5:2 E5:4  E5:2 G5:2 C5:3 D5:1  E5:8  F5:2 F5:2 F5:3 F5:1  F5:2 E5:2 E5:2 E5:1 E5:1  G5:2 G5:2 F5:2 D5:2  C5:8',
+    baixo: 'r...q...', acorde: '..x...x.', bumbo: 'x...x...', guizo: 'x.xxx.xx', forca: .6 },
+};
+const TONS = {C:0,'C#':1,D:2,'D#':3,E:4,F:5,'F#':6,G:7,'G#':8,A:9,'A#':10,B:11};
+const TIPOS = {'':[0,4,7],m:[0,3,7],m7:[0,3,7,10],M:[0,4,7],M7:[0,4,7,11],'7':[0,4,7,10],sus:[0,5,7],'5':[0,7,12]};
+
+// Transforma a partitura em eventos por passo, uma vez so; tocar vira apenas percorrer a lista.
+function compor(m){
+  if (m.passos) return m;
+  const porBarra = m.div*4, barras = m.acordes.split(' '), n = barras.length*porBarra, sd = 60/m.bpm/m.div;
+  const ev = Array.from({length:n}, ()=>[]);
+  const nota = (p, midiN, dur, tipo, vol)=> ev[p % n].push({f: midi(midiN), d: dur*sd, k: tipo, v: vol});
+  let p = 0;
+  for (const x of m.mel.trim().split(/\s+/)) {
+    const [q, d] = x.split(':'), dur = +d;
+    if (q !== '-') {
+      const o = +q.slice(-1), h = TONS[q.slice(0,-1)] + 12*(o+1);
+      nota(p, h, dur, m.voz, 1);
+      if (m.eco) { nota(p+3, h, dur, m.voz, .38); nota(p+6, h, dur, m.voz, .16); }
+    }
+    p += dur;
+  }
+  if (p !== n) throw new Error('compasso errado: ' + p + ' de ' + n);
+  barras.forEach((a, b)=>{
+    const c = a.match(/^([A-G]#?)(.*)$/), r = TONS[c[1]], notas = TIPOS[c[2]], base = b*porBarra;
+    const grave = 36 + (r < 4 ? r + 12 : r), medio = 48 + (r < 7 ? r + 12 : r);   // graves altos o bastante para o alto-falante do celular
+    for (let i=0;i<porBarra;i++) {
+      const q = base+i, x = m.baixo[i];
+      if (x === 'r') nota(q, grave, m.serra ? .9 : 1.8, m.serra ? 'serra' : 'baixo', 1);
+      if (x === 'q') nota(q, grave+7 > 52 ? grave-5 : grave+7, 1.8, 'baixo', .9);
+      if (x === 'R') nota(q, grave, porBarra*.95, 'baixo', .8);
+      if (m.acorde && m.acorde[i] === 'x') notas.slice(0,3).forEach(z=> nota(q, medio+z, 2, 'dedo', .7));
+      if (m.arpejo && m.arpejo[i] === 'x') nota(q, medio + notas[[0,1,2,1][(i>>1)%4]] + (i%8 === 4 ? 12 : 0), 2, 'dedo', .8);
+      if (m.parede && i === 0) [0,7].forEach(z=> nota(q, grave+12+z, porBarra*.92, 'parede', 1));
+      if (m.bumbo[i] === 'x') ev[q].push({k:'bumbo', v:m.forca});
+      if (m.caixa && m.caixa[i] === 'x') ev[q].push({k:'caixa', v:m.forca});
+      if (m.estalo && m.estalo[i] === 'x') ev[q].push({k:'estalo', v:m.forca});
+      if (m.chiado && m.chiado[i] === 'x') ev[q].push({k:'chiado', v:m.forca});
+      if (m.guizo && m.guizo[i] === 'x') ev[q].push({k:'guizo', v:i%2 ? .5 : i%4 ? .75 : 1});
+    }
+  });
+  m.sd = sd; m.passos = ev;
+  return m;
+}
+// Nota que ataca e some aos poucos (sino, corda dedilhada)
+function pinga(s,type,f,t,dur,vol){
+  const o = actx.createOscillator(), g = actx.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t+0.005);
+  g.gain.exponentialRampToValueAtTime(vol*0.02, t+dur); g.gain.linearRampToValueAtTime(0, t+dur+0.02);
+  o.connect(g); g.connect(s.bus);
+  const rec = {o, g}; o.onended = ()=>{ s.set.delete(rec); try { o.disconnect(); g.disconnect(); } catch(e) {} };
+  s.set.add(rec); o.start(t); o.stop(t+dur+0.03);
+}
+function tocaEvento(s,e,t){
+  const v = e.v, f = e.f, d = e.d;
+  switch (e.k) {
+    case 'suave': osc(s.bus,'triangle',f,f,t,d*0.95,0.17*v,s.set); break;
+    case 'guitarra': osc(s.bus,'square',f,f,t,d*0.92,0.062*v,s.set); osc(s.filtro,'sawtooth',f*1.006,f*1.006,t,d*0.92,0.07*v,s.set); break;
+    case 'sino': { const q = Math.max(0.5, Math.min(1.5, d*1.6)); pinga(s,'sine',f,t,q,0.2*v); if (v > .3) pinga(s,'sine',f*3,t,q*0.4,0.045*v); break; }
+    case 'natal': osc(s.bus,'square',f,f,t,d*0.85,0.055*v,s.set); pinga(s,'sine',f*2,t,Math.max(0.35,d),0.1*v); break;
+    case 'baixo': osc(s.bus,'triangle',f,f,t,d,0.2*v,s.set); break;
+    case 'serra': osc(s.filtro,'sawtooth',f,f,t,d,0.19*v,s.set); break;
+    case 'parede': osc(s.filtro,'sawtooth',f,f,t,d,0.07*v,s.set); break;
+    case 'dedo': pinga(s,'triangle',f,t,Math.max(0.25,d),0.075*v); break;
+    case 'bumbo': osc(s.bus,'triangle',150,45,t,0.13,0.36*v,s.set); break;
+    case 'caixa': noise(s.bus,t,0.14,0.2*v,'highpass',1200,null,s.set); osc(s.bus,'triangle',220,140,t,0.08,0.16*v,s.set); break;
+    case 'estalo': noise(s.bus,t,0.04,0.1*v,'bandpass',2200,null,s.set); break;
+    case 'chiado': noise(s.bus,t,0.03,0.05*v,'highpass',7000,null,s.set); break;
+    case 'guizo': noise(s.bus,t,0.07,0.07*v,'highpass',8500,null,s.set); break;
+  }
+}
+
 // Agendador: setInterval curto, agenda ate LOOK s a frente pelo relogio do AudioContext.
 function tick(s){
   if (s.dead || !actx) return;
@@ -355,9 +451,10 @@ function tick(s){
   if (actx.state !== 'running') { s.nextT = now + 0.1; return; }
   // aba parada: pula para o presente, sem tocar notas acumuladas
   if (s.nextT < now) s.nextT = now + 0.03;
-  const sd = 60/s.w.bpm/4;
+  const sd = s.w.sd || 60/s.w.bpm/4;
   while (s.nextT < now + LOOK) {
-    if (!muted) schedStep(s, s.nextT, s.step); // mudo: nenhuma nota e criada
+    if (muted) {} else if (s.w.passos) { for (const e of s.w.passos[s.step % s.w.passos.length]) tocaEvento(s, e, s.nextT); }
+    else schedStep(s, s.nextT, s.step); // mudo: nenhuma nota e criada
     s.nextT += sd;
     s.step++;
   }
@@ -378,7 +475,7 @@ function stopMusic(fade){
   setTimeout(()=>{
     for (const r of Array.from(s.set)) { try { r.o.stop(); } catch(e) {} }
     s.set.clear();
-    try { s.bus.disconnect(); } catch(e) {}
+    try { s.filtro.disconnect(); s.bus.disconnect(); } catch(e) {}
   }, fade*1000 + 40);
 }
 
@@ -403,14 +500,16 @@ const audio = {
       if (!on) { stopMusic(0.06); return; }
       if (!musicOn) return;
       resume();
-      const w = WORLDS[((world|0)%4 + 4) % 4];
+      const w = MUSICAS[world] ? compor(MUSICAS[world]) : WORLDS[((world|0)%4 + 4) % 4];
       stopMusic(0.04); // troca: a trilha antiga some antes da nova
       const now = actx.currentTime;
       const bus = actx.createGain();
       bus.gain.setValueAtTime(0, now);
-      bus.gain.setTargetAtTime(MUSIC_VOL, now+0.05, 0.04);
+      bus.gain.setTargetAtTime(MUSIC_VOL*(w.vol || 1), now+0.05, 0.04);
       bus.connect(master);
-      const s = {w, bus, set:new Set(), timer:0, dead:false, step:0, nextT: now+0.1};
+      const filtro = actx.createBiquadFilter();   // tira o excesso de agudo das ondas serra
+      filtro.type = 'lowpass'; filtro.frequency.value = 1400; filtro.Q.value = 0.8; filtro.connect(bus);
+      const s = {w, bus, filtro, set:new Set(), timer:0, dead:false, step:0, nextT: now+0.1};
       sess = s;
       s.timer = setInterval(()=>tick(s), 50);
       tick(s);
