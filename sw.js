@@ -1,5 +1,5 @@
 // DragonFly: funciona sem internet depois da primeira abertura.
-const VERSAO = 'dragonfly-web-v16';
+const VERSAO = 'dragonfly-web-v17';
 const ARQUIVOS = [
   './',
   './index.html',
@@ -35,9 +35,9 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== self.location.origin) return;
   const rede = new Promise((ok, falha) => {
     const t = setTimeout(() => falha(new Error('lento')), 4000);
-    fetch(e.request).then(r => {
+    fetch(e.request, { cache: 'no-cache' }).then(r => {   // confere no servidor: nunca mistura arquivos de duas versões
       clearTimeout(t);
-      if (r && r.ok) caches.open(VERSAO).then(c => c.put(e.request, r.clone()));
+      if (r && r.ok) { const copia = r.clone(); caches.open(VERSAO).then(c => c.put(e.request, copia)); }
       ok(r);
     }, err => { clearTimeout(t); falha(err); });
   });
