@@ -391,6 +391,10 @@ const MUSICAS = {
     mel: 'E5:2 E5:2 E5:4  E5:2 E5:2 E5:4  E5:2 G5:2 C5:3 D5:1  E5:8  F5:2 F5:2 F5:3 F5:1  F5:2 E5:2 E5:2 E5:1 E5:1  E5:2 D5:2 D5:2 E5:2  D5:4 G5:4 ' +
          'E5:2 E5:2 E5:4  E5:2 E5:2 E5:4  E5:2 G5:2 C5:3 D5:1  E5:8  F5:2 F5:2 F5:3 F5:1  F5:2 E5:2 E5:2 E5:1 E5:1  G5:2 G5:2 F5:2 D5:2  C5:8',
     baixo: 'r...q...', acorde: '..x...x.', bumbo: 'x...x...', guizo: 'x.xxx.xx', forca: .6 },
+  // cidade neon: eletronica, com baixo pulsante; composicao propria
+  neon: { vol: 1.2, bpm: 118, div: 4, voz: 'neon', acordes: 'Am Am F G Am C F E',
+    mel: 'A4:6 C5:2 E5:6 D5:2  C5:4 B4:2 A4:2 E5:8  F5:6 E5:2 C5:6 A4:2  D5:4 E5:2 D5:2 B4:8  A5:6 G5:2 E5:6 C5:2  G5:4 E5:4 C5:4 D5:4  F5:4 A5:4 G5:4 F5:4  E5:6 B4:2 G#5:8',
+    baixo: '..r.r.r...r.r.r.', serra: 1, arpejo: 'x.x.x.x.x.x.x.x.', bumbo: 'x...x...x...x...', chiado: '..x...x...x...x.', caixa: '....x.......x...', forca: .8 },
 };
 const TONS = {C:0,'C#':1,D:2,'D#':3,E:4,F:5,'F#':6,G:7,'G#':8,A:9,'A#':10,B:11};
 const TIPOS = {'':[0,4,7],m:[0,3,7],m7:[0,3,7,10],M:[0,4,7],M7:[0,4,7,11],'7':[0,4,7,10],sus:[0,5,7],'5':[0,7,12]};
@@ -448,6 +452,7 @@ function tocaEvento(s,e,t){
   switch (e.k) {
     case 'suave': osc(s.bus,'triangle',f,f,t,d*0.95,0.17*v,s.set); break;
     case 'guitarra': osc(s.bus,'square',f,f,t,d*0.92,0.062*v,s.set); osc(s.filtro,'sawtooth',f*1.006,f*1.006,t,d*0.92,0.07*v,s.set); break;
+    case 'neon': for (const k of [.996, 1.004]) osc(s.filtro,'sawtooth',f*k,f*k,t,d*0.9,0.1*v,s.set); osc(s.bus,'square',f,f,t,d*0.8,0.03*v,s.set); break;
     case 'sino': { const q = Math.max(0.5, Math.min(1.5, d*1.6)); pinga(s,'sine',f,t,q,0.2*v); if (v > .3) pinga(s,'sine',f*3,t,q*0.4,0.045*v); break; }
     case 'natal': osc(s.bus,'square',f,f,t,d*0.85,0.055*v,s.set); pinga(s,'sine',f*2,t,Math.max(0.35,d),0.1*v); break;
     case 'baixo': osc(s.bus,'triangle',f,f,t,d,0.2*v,s.set); break;
