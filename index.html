@@ -133,6 +133,13 @@ function salvarTudo() {
   guardar("dragaozinho.ranking", JSON.stringify(ranking));
 }
 ranking = consolidar(ranking);
+// Ao abrir, recupera o que estava salvo do jogador atual antes de gravar qualquer coisa.
+{
+  const meu = lerJSON("dragaozinho.dados", {})[jogadorId];
+  if (meu) ({ creditos, donos, equipado, recorde } = meu);
+  const linha = ranking.find(r => r.id === jogadorId);
+  if (linha) recorde = Math.max(recorde, linha.pontos);
+}
 salvarTudo();
 const inputNome = document.getElementById("nome");
 
