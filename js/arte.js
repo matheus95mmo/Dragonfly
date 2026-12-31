@@ -33,6 +33,10 @@ const CORES = {
     longe: ["#7f95d6", "#647abf", "#f2f6ff", "#bccbf4"], perto: ["#627ac4", "#4d62ab", "#e6eeff", "#a9bcee"],
     col1: ["#a5bdea", "#dbe8ff"], col2: ["#d3e2fa", "#ffffff"], pinho: ["#2f8f6c", "#20705a"], pinhoNeve: 1, enfeites: 1, grama: ["#e8f1ff", "#ffffff"], terra: ["#8a6078", "#6b4763", "#b98a98"],
     pedra: ["#fbf6ee", "#dcdae2", "#adb0ca", "#868cae", "#c4c6d6", "#979cba"], hera: ["#3fa86f", "#287f5c"], telhado: "#e04c50", flor: "", gelado: 1, arvores: 1 },
+  magia: { ceu: ["#14224e", "#4562ac", "#ffc4b4"], astro: "lua", sol: ["#fff3c4", "#fffbe8"], raio: "#ffe9b010", estrelas: 1, magia: 1, nuvem: ["#8fb0d4", "#5f85b4"],
+    longe: ["#5f8fb8", "#4a76a2", "#e6f2f4", "#a9cbdc"], perto: ["#44709a", "#335a84", "#c4dcea", "#8ab0ca"], muro: ["#98a4d2", "#7482b8", "#b4bfe4"],
+    col1: ["#2d6470", "#46877f"], col2: ["#397352", "#69a45c"], pinho: ["#2a6458", "#1c4a4a"], grama: ["#5c9a4c", "#a6d468"], terra: ["#7a5450", "#5c3e46", "#a67e70"],
+    pedra: ["#f4e6d2", "#d9c5b6", "#a8919a", "#806c86", "#bfa9a8", "#927c8a"], hera: ["#74bc5c", "#418452"], telhado: "#4c53a8", flor: "#ffe27a" },
   neon: { ceu: ["#120f3d", "#2b2a86", "#3f8fd6"], astro: "anel", sol: ["#ff6fc4", "#ffa6dc"], raio: "#6fe8ff0a", estrelas: 1, neon: 1, luz: ["#5ff2ff", "#ff62c0"], nuvem: ["#4448ac", "#33348c"],
     longe: ["#3a49a8", "#2d3888", "#5ff2ff", ""], perto: ["#3a3591", "#2b2874", "#ff62c0", ""],
     col1: ["#2c2f80", "#3d43a2"], col2: ["#272a70", "#4a63c8"], pinho: ["#4a4fb4", "#363a90"], grama: ["#3b7fd0", "#7df4ff"], terra: ["#2a2866", "#211f52", "#4d57b4"],
@@ -193,6 +197,45 @@ function pintarColina(c, W, f, cor, fundo) { if (C.neon) return NEON.degraus(c, 
   c.save(); c.clip(); lin(); c.lineWidth = 11; c.strokeStyle = cor[1]; c.stroke(); c.restore(); lin(); traco(c);
 }
 
+// Castelo de magia: desenho próprio, em um penhasco. Origem no pé do castelo.
+function pintarCasteloGrande(c) {
+  const [m, ms, ml] = C.muro, tel = C.telhado, telS = mix(tel, K, .4), ouro = "#ffd86a";
+  forma(c, "M-150,130L-128,62L-112,8L-96,-6L108,-6L124,14L150,44L176,130Z", mix(C.perto[0], ms, .3), "M10,-10L26,30L8,62L40,96L30,134H180V-10Z", mix(C.perto[1], ms, .15));
+  c.strokeStyle = K + "66"; c.lineWidth = 1.3; c.beginPath(); for (const [a, b, d, e] of [[-104, 14, -92, 52], [-60, 4, -70, 40], [-24, 10, -14, 48], [66, 8, 60, 44], [104, 18, 116, 58]]) { c.moveTo(a, b); c.lineTo(d, e); } c.stroke();
+  const jan = (x, y, w = 5, h = 9) => { c.beginPath(); c.moveTo(x - w / 2, y); c.lineTo(x - w / 2, y - h * .55); c.quadraticCurveTo(x - w / 2, y - h * .85, x, y - h); c.quadraticCurveTo(x + w / 2, y - h * .85, x + w / 2, y - h * .55); c.lineTo(x + w / 2, y); c.closePath(); c.fillStyle = ouro; c.fill(); traco(c, null, 1.2); };
+  const torre = (x, w, h, t, js, topo) => {
+    const a = x - w / 2; c.fillStyle = m; c.fillRect(a, -h, w, h + 4); c.fillStyle = ml; c.fillRect(a, -h, w * .2, h + 4); c.fillStyle = ms; c.fillRect(a + w * .62, -h, w * .38, h + 4); c.beginPath(); c.rect(a, -h, w, h + 4); traco(c, null, 1.8);
+    c.fillStyle = ms; c.beginPath(); c.roundRect(a - 3, -h - 3, w + 6, 8, 2); c.fill(); traco(c, null, 1.6);
+    forma(c, `M${a - 5},${-h - 2}Q${x - w * .22},${-h - t * .4} ${x},${-h - t}Q${x + w * .22},${-h - t * .4} ${a + w + 5},${-h - 2}Z`, tel, `M${x + w * .08},${-h - t}L${x + w * .16},${-h}H${a + w + 9}V${-h - t}Z`, telS, 1.8);
+    for (const y of js) jan(x - w * .04, -y);
+    const p = -h - t; if (topo) { c.beginPath(); c.moveTo(x, p + 2); c.lineTo(x, p - 13); traco(c, null, 1.8); }
+    if (topo === "lua") { forma(c, `M${x + 3},${p - 25}A7,7 0 1 0 ${x + 6},${p - 14}A6,6 0 0 1 ${x + 3},${p - 25}Z`, ouro, null, null, 1.5); }
+    if (topo === "flamula") forma(c, `M${x},${p - 13}Q${x + 8},${p - 17} ${x + 17},${p - 11}Q${x + 9},${p - 9} ${x},${p - 5}Z`, "#ff8f6b", null, null, 1.4);
+  };
+  torre(-52, 22, 176, 44, [160, 128], "flamula"); torre(22, 32, 214, 66, [194, 166, 138], "lua"); torre(66, 18, 158, 40, [142, 118]);
+  // salão com telhado de duas águas e janelas altas
+  c.fillStyle = m; c.fillRect(-76, -92, 128, 96); c.fillStyle = ms; c.fillRect(14, -92, 38, 96); c.beginPath(); c.rect(-76, -92, 128, 96); traco(c, null, 1.8);
+  forma(c, "M-84,-90L-62,-124L38,-124L60,-90Z", tel, "M16,-128L24,-88H66V-128Z", telS, 1.8);
+  for (const x of [-46, -12, 20]) { forma(c, `M${x - 8},-104V-112L${x},-122L${x + 8},-112V-104Z`, m, null, null, 1.5); jan(x, -105, 4.5, 8); }
+  for (const x of [-64, -48, -32, -16, 0]) jan(x, -34, 8, 34);
+  c.beginPath(); c.moveTo(-76, -24); c.lineTo(52, -24); traco(c, null, 1.3);
+  forma(c, "M-42,4V-10Q-42,-20 -32,-22Q-22,-20 -22,-10V4Z", "#6b4660", "M-32,4V-22H-20V4Z", "#4c3050", 1.6);
+  torre(-94, 26, 112, 42, [94, 66, 38]); torre(40, 24, 104, 40, [86, 60, 34], "flamula");
+  // ponte de arcos até a torre da direita
+  c.fillStyle = m; const pt = P("M52,-40H122V4H114Q112,-24 101,-24Q90,-24 88,4H82Q80,-24 69,-24Q58,-24 56,4H52Z"); c.fill(pt); traco(c, pt, 1.8); c.fillStyle = ml; c.fillRect(53, -39, 68, 4); c.beginPath(); c.moveTo(52, -34); c.lineTo(122, -34); traco(c, null, 1.3);
+  torre(126, 24, 84, 40, [66, 38], "flamula");
+}
+function pintarVela(c) {   // vela que flutua no céu
+  const g = c.createRadialGradient(0, -9, 1, 0, -9, 17); g.addColorStop(0, "#ffe9a0b0"); g.addColorStop(1, "#ffe9a000"); c.fillStyle = g; c.fillRect(-18, -27, 36, 36);
+  c.fillStyle = "#fff6e0"; c.beginPath(); c.roundRect(-3, -3, 6, 15, 1.5); c.fill(); c.fillStyle = "#e0cdb8"; c.fillRect(.8, -2, 2, 13.5); c.beginPath(); c.roundRect(-3, -3, 6, 15, 1.5); traco(c, null, 1.5);
+  forma(c, "M0,-13Q5,-7 0,-3Q-5,-7 0,-13Z", "#ffc53a", null, null, 1.4);
+}
+function pintarEstandarte(c) {   // pano com estrela pendurado na torre
+  c.beginPath(); c.moveTo(-13, 0); c.lineTo(13, 0); traco(c, null, 4.6); c.strokeStyle = "#ffd86a"; c.lineWidth = 1.8; c.stroke();
+  forma(c, "M-10,1H10V38L0,31L-10,38Z", C.telhado, "M3,0H12V40L3,34Z", mix(C.telhado, K, .35), 1.9);
+  const e = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? 2.8 : 6.4; e.push([Math.cos(a) * q, 15 + Math.sin(a) * q]); } poli(c, e); c.fillStyle = "#ffd86a"; c.fill(); traco(c, null, 1.2);
+}
+
 // ---------- Torres ----------
 function pintarCorpo(c, alt, sem) { if (C.neon) return NEON.corpo(c, alt, sem);
   const q = sorteio(sem), S = C.pedra;
@@ -282,9 +325,9 @@ function preparar(id, altura, escala, L, extra = 0) {
   F = {
     ceu: folha(0, 0, L, A, c => pintarCeu(c, L)),
     longe: folha(0, -300 * s - 50, P_MONTE + 4, -70, montes([[60, 215, 100, 95], [440, 205, 95, 90], [250, 222, 98, 92], [345, 285, 128, 112], [150, 268, 118, 122]], -50, C.longe, 1)),
-    perto: folha(0, -200 * s - 40, P_MONTE + 4, -60, montes([[20, 150, 82, 80], [400, 178, 92, 88], [205, 150, 84, 80], [300, 140, 78, 84], [105, 196, 98, 94]], -20, C.perto, 7)),
+    perto: folha(0, -200 * s - 40, P_MONTE + 4, -60, montes([[20, 150, 82, 80], [400, 178, 92, 88], [205, 150, 84, 80], [300, 140, 78, 84], [105, 196, 98, 94]].map(([x, h, ...w]) => [x, C.magia ? h * .55 : h, ...w]), -20, C.perto, 7)),
     col1: folha(0, -230, P_COL + 4, 0, c => {
-      if (!C.cristais && !C.neon) for (const o of [0, P_COL]) pintarCastelo(c, 168 + o, c1(180) + 12);
+      if (!C.cristais && !C.neon && !C.magia) for (const o of [0, P_COL]) pintarCastelo(c, 168 + o, c1(180) + 12);
       pintarColina(c, P_COL + 4, c1, C.col1, 0);
       (C.neon ? [[24, 6, .8], [52, 10, 1.05], [82, 6, .7], [118, 8, .95], [150, 10, .75], [196, 8, 1.1], [228, 10, .8], [262, 6, .95], [296, 10, .7], [326, 8, 1.1], [362, 10, .85]] : [[40, 9, .8], [62, 14, 1], [84, 8, .7], [226, 14, .95], [300, 10, .8], [322, 15, 1.1], [346, 9, .85]]).forEach(([x, y, e]) => pintarPinho(c, x, c1(x) + y, e));
     }),
@@ -293,6 +336,10 @@ function preparar(id, altura, escala, L, extra = 0) {
     nuvens: C.cristais ? [] : NUVENS.map(([, , s]) => folha(-52 * s, -36 * s, 58 * s, 28 * s, c => bolhas(c, [[-34, 6, 13], [-17, -3, 18], [5, -9, 22], [26, 0, 17], [41, 7, 11], [4, 8, 15]].map(b => b.map(v => v * s)), C.nuvem[1], C.nuvem[0]))),
     teto: C.cristais ? folha(0, -4, P_COL + 4, 130, c => { [[20, 70, 24], [62, 40, 18], [120, 96, 26], [168, 46, 20], [230, 80, 26], [280, 38, 18], [330, 110, 24], [376, 54, 22]].forEach(([x, h, w], i) => forma(c, `M${x - w},-6Q${x - w * .3},${h * .3} ${x},${h}Q${x + w * .3},${h * .3} ${x + w},-6Z`, i % 3 ? C.nuvem[0] : C.pinho[0], `M${x + 1},${h + 4}L${x + 2},-8H${x + w + 4}V${h}Z`, i % 3 ? C.nuvem[1] : C.pinho[1])); }) : null,
   };
+  if (C.magia) {
+    F.castelo = folha(-155 * s, -310 * s, 180 * s, 100 * s, c => { c.scale(s, s); pintarCasteloGrande(c); }); F.yCastelo = -118 * s;
+    F.vela = folha(-18, -27, 18, 14, pintarVela); F.estandarte = folha(-16, -4, 16, 42, pintarEstandarte);
+  }
   if (C.arvores) {
     const n = Math.ceil(A / CAMADA) + 1;
     F.coluna = folha(-38, 0, 38, n * CAMADA, c => pintarColuna(c, n)); F.topo = folha(-38, -1, 38, 46, pintarTopoArvore);
@@ -303,6 +350,7 @@ function preparar(id, altura, escala, L, extra = 0) {
   }
   F.base = folha(-22, -28, 90, 8, c => { c.beginPath(); c.rect(-40, -60, 160, 68); c.clip(); pintarBase(c); });
 }
+const VELAS = [[20, .1], [96, .36], [150, .07], [205, .27], [262, .14], [318, .31], [372, .09], [418, .24]];
 const NUVENS = [[70, .3, .66, .035], [300, .15, 1, .06], [210, .42, .5, .03], [470, .33, .8, .05]];   // x, altura, tamanho, velocidade
 function faixa(c, f, periodo, desl, y, L) { let x = -(((desl % periodo) + periodo) % periodo); for (; x < L; x += periodo) por(c, f, x, y); }
 
@@ -311,7 +359,12 @@ function fundo(c, dist, tempo, L) {
   por(c, F.ceu, 0, 0);
   if (F.teto) faixa(c, F.teto, P_COL, dist * .08, 0, L);
   else NUVENS.forEach(([x, y, s, v], i) => { const X = ((x - dist * v - tempo * 3 * s) % 520 + 520) % 520 - 80; if (X < L + 60) por(c, F.nuvens[i], X, A * y); });
-  faixa(c, F.longe, P_MONTE, dist * .05 + 20, G, L); faixa(c, F.perto, P_MONTE, dist * .12, G, L);
+  faixa(c, F.longe, P_MONTE, dist * .05 + 20, G, L);
+  if (C.magia) {
+    for (let x = 232 - (dist * .08) % 600; x < L + 180; x += 600) if (x > -190) por(c, F.castelo, x, G + F.yCastelo);
+    VELAS.forEach(([x, y], i) => { const X = ((x - dist * .16) % 440 + 440) % 440 - 20; if (X < L + 20) por(c, F.vela, X, A * y + Math.sin(tempo * 1.3 + i * 1.9) * 5); });
+  }
+  faixa(c, F.perto, P_MONTE, dist * .12, G, L);
   faixa(c, F.col1, P_COL, dist * .28, G, L); faixa(c, F.col2, P_COL, dist * .5, G, L);
 }
 function recorte(c, f, x, y, h, sy) { if (h > 0) c.drawImage(f.cv, 0, sy * f.e, f.cv.width, h * f.e, x + f.x0, y, f.w, h); }
@@ -325,8 +378,8 @@ function obstaculos(c, lista, L) {
     } else {
       const corpo = F.corpos[b.v || 0], h1 = b.cima - 20, h2 = G + 4 - b.baixo - 20;
       recorte(c, corpo, x, 0, h1, corpo.h - h1); recorte(c, corpo, x, b.baixo + 20, h2, 0);
-      if (b.cima > 150) por(c, F.janela, x + 27, b.cima * .52); if (h2 > 110) por(c, F.janela, x + 27, b.baixo + 74);
-      if (!C.neon) { if (b.cima > 110) por(c, F.heraB, x + 46, 0); if (h2 > 90) por(c, F.heraA, x + 50, G); }
+      if (b.cima > (C.magia ? 260 : 150)) por(c, F.janela, x + 27, b.cima * .52); if (h2 > 110) por(c, F.janela, x + 27, b.baixo + 74);
+      if (!C.neon) { if (C.magia) { if (b.cima > 130) por(c, F.estandarte, x + 28, b.cima - 78); } else if (b.cima > 110) por(c, F.heraB, x + 46, 0); if (h2 > 90) por(c, F.heraA, x + 50, G); }
       por(c, F.bocaB, x, b.cima); por(c, F.bocaA, x, b.baixo);
     }
     por(c, F.base, x, G);
@@ -336,6 +389,9 @@ const flocos = Array.from({ length: 34 }, (_, i) => { const r = sorteio(i + 50);
 function frente(c, dist, tempo, L) {
   faixa(c, F.chao, P_CHAO, dist, A - 70, L);
   if (C.neva) { c.fillStyle = "#ffffffdd"; c.beginPath(); for (const [a, b, r, v] of flocos) { const x = (((a * L + Math.sin(tempo + a * 9) * 9 - dist * .4) % L) + L) % L, y = (b * A + tempo * v) % (A - 66); c.moveTo(x + r, y); c.arc(x, y, r, 0, 7); } c.fill(); }
+  if (C.magia) {   // vaga-lumes dourados que piscam
+    for (let i = 0; i < 16; i++) { const [a, b, r, v] = flocos[i], x = (((a * L + Math.sin(tempo * .7 + i) * 14 - dist * .5) % L) + L) % L, y = A - 80 - ((b * A * .6 + tempo * v * .35) % (A * .6)), k = r * (.55 + .45 * Math.sin(tempo * 3 + i * 2)); c.fillStyle = "#ffd86a55"; c.beginPath(); c.arc(x, y, k * 2.4, 0, 7); c.fill(); c.fillStyle = "#fff3b8"; c.beginPath(); c.arc(x, y, k, 0, 7); c.fill(); }
+  }
   if (C.neon) {   // pulsos correndo na borda do chão e fagulhas de luz subindo
     c.fillStyle = "#ffffff"; for (let i = 0; i < 3; i++) { const x = (((i * 137 - dist - tempo * 150) % 430) + 430) % 430 - 40; c.fillRect(x, A - 69, 26, 3.4); }
     for (let k = 0; k < 2; k++) { c.fillStyle = C.luz[k] + "cc"; for (let i = k; i < 18; i += 2) { const [a, b, r, v] = flocos[i], x = (((a * L - dist * .4) % L) + L) % L, y = A - 76 - (b * A + tempo * v * .8) % (A - 76); c.fillRect(x, y, r * 1.5, r * 1.5); } }
@@ -431,6 +487,16 @@ CORPO.moto = (c, d, fim) => {
   else for (const x of [11.4, 18.6]) { c.beginPath(); c.ellipse(x, -28.6, 2, 3.3, .1, 0, 7); c.fill(); }
   c.beginPath(); c.moveTo(-1.5, -30); c.quadraticCurveTo(1, -37, 7, -38.6); luz(c, n, 1.5);
 };
+CORPO.esfera = (c, d, fim) => {   // bolinha de ouro gravada
+  const s = mix(d.corpo, "#8a4a1c", .5), p = P("M22,0A17,17 0 1 1 -12,0A17,17 0 1 1 22,0Z"), g = mix(s, K, .3);
+  c.fillStyle = d.corpo; c.fill(p); c.save(); c.clip(p);
+  c.fillStyle = s; c.fill(P("M-16,5C-5,15 15,12 25,-9V24H-16Z")); c.fillStyle = mix(d.corpo, "#ffffff", .65); c.beginPath(); c.ellipse(-2.5, -10.5, 5.4, 3, -.7, 0, 7); c.fill();
+  c.strokeStyle = g; c.lineWidth = 1.6; c.stroke(P("M5,-18V-12M5,-12C1,-12 0,-9 2.5,-8.5M5,-12C9,-12 10,-9 7.5,-8.5M-8,14C-8,7 -1,7 -1,11C-1,13.5 -4,13 -3.6,11M18,14C18,7 11,7 11,11C11,13.5 14,13 13.6,11M5,18V12")); c.fillStyle = g; c.beginPath(); c.arc(5, 11, 1.6, 0, 7); c.fill();
+  c.restore(); traco(c, p, lw);
+  if (fim) { c.beginPath(); for (const x of [-.5, 11.5]) { c.moveTo(x - 2.8, -4.8); c.lineTo(x + 2.8, .8); c.moveTo(x + 2.8, -4.8); c.lineTo(x - 2.8, .8); } traco(c, null, 2.2); }
+  else { olho(c, -.6, -2.4, 3.8, 4.8); olho(c, 11.4, -2.4, 3.8, 4.8); }
+  c.beginPath(); if (fim) c.ellipse(5.5, 5, 1.8, 1.4, 0, 0, 7); else { c.moveTo(2.4, 4.2); c.quadraticCurveTo(5.6, 7, 8.8, 4.2); } traco(c, null, 1.7);
+};
 function roda(c, x, y, giro, cor, apagada) {
   c.fillStyle = "#34346e"; c.beginPath(); c.arc(x, y, 12, 0, 7); c.fill(); traco(c, null, lw);
   c.fillStyle = "#1f1d4a"; c.beginPath(); c.arc(x, y, 4.6, 0, 7); c.fill();
@@ -454,9 +520,10 @@ function asa(c, ox, oy, cmds, s, atraso, giro) {
 }
 const ASA_DRAGAO = [[2, 2], [-9, -18, -11, -35], [-21, -34, -35, -23], [-26, -22, -24, -13], [-17, -15, -13, -6], [-8, -7, -5, 2], [-2, 6, 2, 2]];
 const ASA_POMBA = [[6, 0], [-2, -18, -12, -34], [-18, -32, -20, -27], [-25, -27, -26, -20], [-30, -19, -29, -12], [-31, -9, -27, -4], [-14, 4, 6, 0]];
+const ASA_OURO = [[3, 1], [-6, -15, -26, -27], [-34, -30, -40, -26], [-36, -22, -33, -20], [-35, -17, -36, -14], [-30, -12, -26, -11], [-26, -7, -26, -5], [-18, -4, -14, -3], [-6, 4, 3, 1]];
 const ASA_MORCEGO = [[2, 2], [-10, -16, -18, -30], [-28, -26, -38, -12], [-30, -13, -27, -5], [-21, -8, -17, 0], [-11, -3, -7, 5], [-2, 6, 2, 2]];
 function desenharAsa(c, tipo, ox, oy, cor, s, at, dedos) {
-  const T = asa(c, ox, oy, tipo, s, at, tipo === ASA_MORCEGO ? .85 : 1.05); c.fillStyle = cor; c.fill(); traco(c, null, lw);
+  const T = asa(c, ox, oy, tipo, s, at, tipo === ASA_MORCEGO || tipo === ASA_OURO ? .85 : 1.05); c.fillStyle = cor; c.fill(); traco(c, null, lw);
   c.beginPath(); for (const [x0, y0, x1, y1, x2, y2] of dedos) { c.moveTo(...T(x0, y0)); c.quadraticCurveTo(...T(x1, y1), ...T(x2, y2)); } traco(c, null, 1.7);
 }
 function personagem(c, id, d, x, y, ang, m, escala = 1) {   // m: { s, at, s2, at2, tempo, fim, cai }
@@ -484,6 +551,12 @@ function personagem(c, id, d, x, y, ang, m, escala = 1) {   // m: { s, at, s2, a
     const p = Math.sin(t * 6) * 1; for (const x of [2, 11]) { c.beginPath(); c.moveTo(x, 14); c.lineTo(x - 1 + p, 21); c.lineTo(x + 5 + p, 21); c.lineTo(x + 5, 14); c.fillStyle = d.cauda; c.fill(); traco(c, null, lw * .85); }
     por(c, corpoDe(id, d, m.fim), 0, 0);
     desenharAsa(c, ASA_MORCEGO, -8, 0, d.asaF, m.s, m.at, e);
+  } else if (tipo === "esfera") {
+    if (!m.fim) for (let i = 0; i < 6; i++) { const f = (t * 1.5 + i / 6) % 1, X = -22 - f * 38, Y = 2 + Math.sin(i * 2.4 + f * 4) * 8, q = (1 - f) * 2.6; c.fillStyle = i % 2 ? "#ffe27a" : "#ffffff"; c.beginPath(); c.arc(X, Y, q, 0, 7); c.fill(); }   // poeira de ouro
+    const e = [[-33, -20, -20, -17, -11, -8], [-26, -11, -18, -10, -10, -4]];
+    c.save(); c.scale(-1, 1); desenharAsa(c, ASA_OURO, -16, -4, d.asaT, m.s2 * .9, m.at2, e); c.restore();
+    desenharAsa(c, ASA_OURO, -6, -4, d.asaF, m.s, m.at, e);
+    por(c, corpoDe(id, d, m.fim), 0, 0);
   } else if (tipo === "moto") {
     if (!m.voo) rastro(c, [[-20, 9], [-48, 9]], d.luz);   // na loja: um pedaço do rastro
     if (C.estrelas || C.cristais) {   // brilho em volta, para destacar a moto no escuro
@@ -517,6 +590,7 @@ function miniCena(id) {
   minis[id] = folha(0, 0, 130, 60, c => {
     c.beginPath(); c.roundRect(1, 1, 128, 58, 8); c.save(); c.clip();
     const g = c.createLinearGradient(0, 0, 0, 50); C.ceu.forEach((k, i) => g.addColorStop(i / 2, k)); c.fillStyle = g; c.fillRect(0, 0, 130, 60);
+    if (C.magia) { c.save(); c.translate(38, 42); c.scale(.15, .15); c.lineWidth = 6; pintarCasteloGrande(c); c.restore(); }
     if (C.astro) { c.fillStyle = C.sol[0]; c.beginPath(); c.arc(20, 15, 7, 0, 7); c.fill(); traco(c, null, 1.4); }
     c.save(); c.translate(0, 54); c.scale(.34, .34); pintarMonte(c, 60, 105, 75, 75, 0, C.longe, 1); pintarMonte(c, 300, 120, 90, 80, 0, C.longe, 2); pintarMonte(c, 165, 80, 65, 70, 0, C.perto, 3);
     pintarColina(c, 400, x => -22 + 9 * Math.sin(x * .022), C.col1, 40); pintarPinho(c, 60, -10, 1); pintarPinho(c, 96, -6, .8); pintarPinho(c, 330, -8, 1); c.restore();
