@@ -54,6 +54,7 @@ const DRAGOES = {
   morcego: { nome: "Morcego",   preco: 50, desenho: "morcego", corpo: "#8672c4", cauda: "#5f4d9c", asaT: "#a24f8e", asaF: "#c768a4" },
   papai:   { nome: "Papai Noel", preco: 80, desenho: "papai", corpo: "#e23b42" },
   moto:    { nome: "Moto de luz", preco: 80, desenho: "moto", corpo: "#5a6ee0", luz: "#5ff2ff" },   // desenho próprio
+  esfera:  { nome: "Esfera alada", preco: 80, desenho: "esfera", corpo: "#ffc93a", asaT: "#f2dca0", asaF: "#fffaf0" },
 };
 const CENARIOS = {   // as cores de cada cenário ficam em js/arte.js
   dia:        { nome: "Dia de sol",         musica: 0, preco: 0 },
@@ -63,6 +64,7 @@ const CENARIOS = {   // as cores de cada cenário ficam em js/arte.js
   neve:       { nome: "Inverno",            musica: "neve", preco: 50 },
   natal:      { nome: "Natal",              musica: "natal", preco: 60 },
   neon:       { nome: "Cidade neon",        musica: "neon", preco: 60 },
+  magia:      { nome: "Castelo mágico",     musica: "magia", preco: 60 },
 };
 
 function guardar(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
@@ -484,7 +486,7 @@ function desenharLoja() {
 
   const tipo = abaLoja;
   const itens = tipo === "dragao" ? DRAGOES : CENARIOS, ids = Object.keys(itens);
-  const y0 = (yTitulo() + A * .08) + 46, col = A < 640 ? 3 : 2, lin = Math.ceil(ids.length / col), larg = col === 3 ? 108 : 158, alt = Math.min(118, (A - 80 - y0) / lin - 8);
+  const y0 = (yTitulo() + A * .08) + 46, col = A < 640 || ids.length > 8 ? 3 : 2, lin = Math.ceil(ids.length / col), larg = col === 3 ? 108 : 158, alt = Math.min(118, (A - 80 - y0) / lin - 8);
   const mov = { s: .75 + .2 * Math.sin(tempo * 5), at: -.2 * Math.cos(tempo * 5), s2: .75 + .2 * Math.sin(tempo * 5 - .3), at2: -.2 * Math.cos(tempo * 5 - .3), tempo, fim: false, cai: 0 };
   ids.forEach((id, i) => {
     const it = itens[id], x = (L - col * larg - (col - 1) * 9) / 2 + (i % col) * (larg + 9), y = y0 + Math.floor(i / col) * (alt + 8);
@@ -646,7 +648,7 @@ if (window.claude?.hot?.ready) window.claude.hot.ready(retomar); else retomar(wi
 const PASSO = 1 / 120;
 let antes = performance.now(), sobra = 0;
 let ultimoDesenho = 0, ultimoQuadro = 0, somaQ = 0, nQ = 0;
-const VERSAO_JOGO = 'v18';
+const VERSAO_JOGO = 'v19';
 const INTERVALO_DESENHO = 0;   // sem limite: desenha a cada quadro da tela (60 ou mais); a física segue no passo fixo
 function quadro(agora) {
   sobra += Math.min(.1, (agora - antes) / 1000);

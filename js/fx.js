@@ -391,6 +391,10 @@ const MUSICAS = {
     mel: 'E5:2 E5:2 E5:4  E5:2 E5:2 E5:4  E5:2 G5:2 C5:3 D5:1  E5:8  F5:2 F5:2 F5:3 F5:1  F5:2 E5:2 E5:2 E5:1 E5:1  E5:2 D5:2 D5:2 E5:2  D5:4 G5:4 ' +
          'E5:2 E5:2 E5:4  E5:2 E5:2 E5:4  E5:2 G5:2 C5:3 D5:1  E5:8  F5:2 F5:2 F5:3 F5:1  F5:2 E5:2 E5:2 E5:1 E5:1  G5:2 G5:2 F5:2 D5:2  C5:8',
     baixo: 'r...q...', acorde: '..x...x.', bumbo: 'x...x...', guizo: 'x.xxx.xx', forca: .6 },
+  // castelo magico: celesta e harpa; composicao propria
+  magia: { vol: 1.25, bpm: 112, div: 4, voz: 'sino', eco: 1, acordes: 'Gm D#M Cm D Gm A#M F D',
+    mel: 'G5:3 A5:1 A#5:4 D6:6 C6:2  A#5:4 G5:4 D#5:6 F5:2  G5:3 D#5:1 C5:4 D#5:4 G5:4  F#5:6 E5:2 D5:8  D6:3 C6:1 A#5:4 G5:6 A5:2  F5:4 A#5:4 D6:6 F6:2  C6:4 A5:4 F5:4 A5:4  F#5:4 A5:4 D6:8',
+    baixo: 'r.......q...r...', arpejo: 'x.x.x.x.x.x.x.x.', bumbo: 'x.......x.......', chiado: '....x.......x...', forca: .35 },
   // cidade neon: eletronica, com baixo pulsante; composicao propria
   neon: { vol: 1.2, bpm: 118, div: 4, voz: 'neon', acordes: 'Am Am F G Am C F E',
     mel: 'A4:6 C5:2 E5:6 D5:2  C5:4 B4:2 A4:2 E5:8  F5:6 E5:2 C5:6 A4:2  D5:4 E5:2 D5:2 B4:8  A5:6 G5:2 E5:6 C5:2  G5:4 E5:4 C5:4 D5:4  F5:4 A5:4 G5:4 F5:4  E5:6 B4:2 G#5:8',
