@@ -1,5 +1,5 @@
 // DragonFly: funciona sem internet depois da primeira abertura.
-const VERSAO = 'dragonfly-web-v3';
+const VERSAO = 'dragonfly-web-v4';
 const ARQUIVOS = [
   './',
   './index.html',
@@ -12,8 +12,16 @@ const ARQUIVOS = [
   './icons/icon-512.png'
 ];
 
+// Instalação: baixa tudo direto do servidor (sem cache HTTP antigo) e guarda na versão nova.
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSAO).then(c => c.addAll(ARQUIVOS)).then(() => self.skipWaiting()));
+  e.waitUntil(
+    caches.open(VERSAO)
+      .then(c => Promise.all(ARQUIVOS.map(u => fetch(u, { cache: 'reload' }).then(r => {
+        if (!r.ok) throw new Error('falhou ' + u);
+        return c.put(new URL(u, self.registration.scope).href, r);
+      }))))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', e => {
@@ -24,14 +32,18 @@ self.addEventListener('activate', e => {
   );
 });
 
+// Rede primeiro (até 4 s); sem internet, usa a cópia guardada.
 self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET') return;
+  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== self.location.origin) return;
+  const rede = new Promise((ok, falha) => {
+    const t = setTimeout(() => falha(new Error('lento')), 4000);
+    fetch(e.request).then(r => {
+      clearTimeout(t);
+      if (r && r.ok) caches.open(VERSAO).then(c => c.put(e.request, r.clone()));
+      ok(r);
+    }, err => { clearTimeout(t); falha(err); });
+  });
   e.respondWith(
-    caches.match(e.request, { ignoreSearch: true }).then(res => res || fetch(e.request).then(r => {
-      if (r && r.ok && new URL(e.request.url).origin === self.location.origin) {
-        caches.open(VERSAO).then(c => c.put(e.request, r.clone()));
-      }
-      return r;
-    }))
+    rede.catch(() => caches.match(e.request, { ignoreSearch: true }).then(res => res || Response.error()))
   );
 });

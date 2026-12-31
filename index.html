@@ -411,6 +411,7 @@ function desenhar() {
   if (estado === "inicio") {
     texto("DragonFly", A * .25, 46, "#ffe14d");
     texto("Toque para voar", A * .6, 22);
+    texto("versão " + VERSAO_JOGO, A * .6 + 26, 12, "#ffffff");
     if (recorde) texto("Recorde: " + recorde, A * .6 + 34, 17);
     texto("Créditos: " + creditos, A * .6 + 62, 17, "#ffe14d");
     botao("Loja", L / 2 - 164, A * .6 + 80, 156, 44, abrirLoja);
@@ -481,6 +482,7 @@ if (window.claude?.hot?.ready) window.claude.hot.ready(retomar); else retomar(wi
 const PASSO = 1 / 120;
 let antes = performance.now(), sobra = 0;
 let ultimoDesenho = 0;
+const VERSAO_JOGO = 'v4';
 const INTERVALO_DESENHO = 0;   // sem limite: desenha a cada quadro da tela (60 ou mais); a física segue no passo fixo
 function quadro(agora) {
   sobra += Math.min(.1, (agora - antes) / 1000);
@@ -499,13 +501,20 @@ function quadro(agora) {
     desenhar();
     ave.y = yReal; bambus.forEach((b, i) => b.x = xs[i]);
     ultimoDesenho = agora; diagDesenhos.push(agora); diagDesenhos = diagDesenhos.filter(t => agora - t < 1000); diagDesenhosPs = diagDesenhos.length; diagQuadroMax = Math.max(diagQuadroMax * .95, performance.now() - t1); }
+  if (window.recarregarSeOcioso && estado !== "voando") { window.recarregarSeOcioso = false; location.reload(); }
   requestAnimationFrame(quadro);
 }
 requestAnimationFrame(quadro);
 </script>
 <script>
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+  const temAntes = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!temAntes) return;                       // primeira instalação: não recarrega
+    if (typeof estado !== 'undefined' && estado !== 'voando') location.reload();
+    else window.recarregarSeOcioso = true;      // recarrega quando a partida acabar
+  });
+  navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(() => {});
 }
 </script>
 </body>
