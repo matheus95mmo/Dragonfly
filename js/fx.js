@@ -219,13 +219,31 @@ function ensure(){
   } catch(e) { actx = null; master = null; }
   return !!actx;
 }
+// O iPhone tambem usa o estado "interrupted" (ligacao, Siri, outro app), que so volta com resume().
+let pedido = 0, velho = false;   // pedido = desde quando espera o som voltar; velho = contexto a recriar no proximo toque
 function resume(){
   try {
-    if (actx && actx.state === 'suspended') {
-      const p = actx.resume();
-      if (p && p.catch) p.catch(()=>{});
-    }
+    if (!actx || actx.state === 'closed') return;
+    if (actx.state === 'running') { pedido = 0; return; }
+    if (!pedido) pedido = performance.now();
+    const p = actx.resume();
+    if (p && p.then) p.then(()=>{ pedido = 0; }, ()=>{});
   } catch(e) {}
+}
+// No iPhone, "playback" toca mesmo com a chave no silencioso; o padrao ("ambient") fica mudo.
+// Com a musica desligada volta ao padrao, para nao parar o som de outros apps.
+function sessao(){
+  try {
+    const a = navigator.audioSession, tipo = musicOn && !muted ? 'playback' : 'ambient';
+    if (a && a.type !== tipo) a.type = tipo;
+  } catch(e) {}
+}
+// Depois de ir para segundo plano o iOS pode dizer "running" e nao emitir som: troca o contexto inteiro.
+function renovar(){
+  const antigo = actx;
+  stopMusic(0.01);
+  actx = null; master = null; noiseBuf = null; pedido = 0; velho = false;
+  try { const p = antigo.close(); if (p && p.catch) p.catch(()=>{}); } catch(e) {}
 }
 function getNoise(){
   if (!noiseBuf) {
@@ -448,7 +466,9 @@ function tocaEvento(s,e,t){
 function tick(s){
   if (s.dead || !actx) return;
   const now = actx.currentTime;
-  if (actx.state !== 'running') { s.nextT = now + 0.1; return; }
+  if (actx.state !== 'running') { s.nextT = now + 0.1; s.parado = 0; return; }
+  if (now !== s.relogio) { s.relogio = now; s.parado = 0; }
+  else if (++s.parado > 12) velho = true;   // relogio travado ha mais de meio segundo
   // aba parada: pula para o presente, sem tocar notas acumuladas
   if (s.nextT < now) s.nextT = now + 0.03;
   const sd = s.w.sd || 60/s.w.bpm/4;
@@ -480,8 +500,48 @@ function stopMusic(fade){
 }
 
 const audio = {
+  // Chamado em todo toque (inicio e fim): o iPhone so libera o som no fim do toque.
   unlock(){
-    try { ensure(); resume(); } catch(e) {}
+    try {
+      if (actx && actx.state === 'running' && !velho) return;
+      sessao();
+      if (actx && (velho || (pedido && performance.now() - pedido > 1500))) {
+        const mundo = sess ? sess.mundo : null;
+        renovar();
+        if (mundo !== null) { audio.music(true, mundo); return; }
+      }
+      ensure(); resume();
+    } catch(e) {}
+  },
+
+  // App em segundo plano: solta o som do aparelho e recria tudo na volta.
+  dormir(){
+    try {
+      if (!actx) return;
+      velho = true;
+      const p = actx.suspend(); if (p && p.catch) p.catch(()=>{});
+    } catch(e) {}
+  },
+
+  // Efeito curto do jogo (toque, batida), no mesmo contexto da musica.
+  bip(freq,dur,tipo,vol){
+    try {
+      if (!sfxOn || muted || !ensure()) return;
+      resume();
+      const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime;
+      o.type = tipo;
+      o.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(vol, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      o.connect(g); g.connect(actx.destination);
+      o.onended = ()=>{ try { o.disconnect(); g.disconnect(); } catch(e) {} };
+      o.start(t); o.stop(t + dur);
+    } catch(e) {}
+  },
+
+  estado(){
+    const e = actx ? actx.state : 'sem toque';
+    return ({running:'ligado', suspended:'parado', interrupted:'interrompido pelo iPhone'})[e] || e;
   },
 
   play(name){
@@ -509,7 +569,7 @@ const audio = {
       bus.connect(master);
       const filtro = actx.createBiquadFilter();   // tira o excesso de agudo das ondas serra
       filtro.type = 'lowpass'; filtro.frequency.value = 1400; filtro.Q.value = 0.8; filtro.connect(bus);
-      const s = {w, bus, filtro, set:new Set(), timer:0, dead:false, step:0, nextT: now+0.1};
+      const s = {w, mundo:world, relogio:-1, parado:0, bus, filtro, set:new Set(), timer:0, dead:false, step:0, nextT: now+0.1};
       sess = s;
       s.timer = setInterval(()=>tick(s), 50);
       tick(s);
@@ -518,6 +578,7 @@ const audio = {
 
   setMusicOn(b){
     musicOn = !!b;
+    if (actx) sessao();
     if (!musicOn) { try { stopMusic(0.06); } catch(e) {} }
   },
 
@@ -525,6 +586,7 @@ const audio = {
 
   setMuted(b){
     muted = !!b;
+    if (actx) sessao();
     try {
       if (!actx || !master) return;
       const now = actx.currentTime;

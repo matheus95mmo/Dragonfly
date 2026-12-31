@@ -83,7 +83,6 @@ let diagDesenhos = [], diagDesenhosPs = 0, diagAntesQuadro = 0, diagGapMax = 0, 
 document.addEventListener("touchmove", e => e.preventDefault(), { passive: false });
 document.addEventListener("gesturestart", e => e.preventDefault());
 document.addEventListener("contextmenu", e => e.preventDefault());
-let audioLiberado = false;
 let distancia = 0, distAnt = 0;
 // ---------- Jogadores (vários no mesmo aparelho) ----------
 const normNome = t => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
@@ -211,21 +210,7 @@ function reiniciar() {
 }
 
 // ---------- Som ----------
-let audio;
-function bip(freq, dur, tipo = "sine", vol = .12) {
-  if (!efeitosOn) return;
-  try {
-    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
-    if (audio.state === 'suspended') audio.resume();   // só retoma quando estiver parado
-    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
-    o.type = tipo;
-    o.frequency.setValueAtTime(freq, t);
-    g.gain.setValueAtTime(vol, t);
-    g.gain.exponentialRampToValueAtTime(.001, t + dur);
-    o.connect(g).connect(audio.destination);
-    o.start(t); o.stop(t + dur);
-  } catch (e) {}
-}
+function bip(freq, dur, tipo = "sine", vol = .12) { if (efeitosOn && window.DF && DF.audio) DF.audio.bip(freq, dur, tipo, vol); }
 
 // ---------- Regras ----------
 function topoDaFaixa() { return (A - CHAO - JOGO) / 2; }
@@ -563,6 +548,9 @@ function pontoNaTela(e) {
   const r = tela.getBoundingClientRect();
   return { x: (e.clientX - r.left) * L / r.width, y: (e.clientY - r.top) * (A + EXTRA) / r.height };
 }
+// O iPhone só libera o som no fim do toque, e o som pode cair depois (ligação, troca de app): confere em todo toque.
+for (const ev of ["pointerdown", "pointerup", "touchend", "click", "keydown"])
+  addEventListener(ev, () => { if (window.DF && DF.audio) DF.audio.unlock(); }, { capture: true, passive: true });
 addEventListener("pointerdown", e => {
   if (e.target === botaoSom || e.target === inputNome) return;
   const t0 = performance.now();
@@ -574,7 +562,6 @@ addEventListener("pointerdown", e => {
     diagToques = diagToques.filter(t => t0 - t < 2000);
     if (diagToques.length >= 5) { diag = !diag; guardar("dragaozinho.diag", diag ? "1" : "0"); diagToques = []; }
   }
-  if (!audioLiberado && window.DF && DF.audio) { DF.audio.unlock(); audioLiberado = true; }
   const p = pontoNaTela(e);
   const b = botoes.find(b => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h);
   if (b) b.acao(); else tocar();
@@ -591,12 +578,12 @@ function abrirConfig() {
 }
 function fecharConfig() {
   botoes = []; estado = voltarA;   // não deixa botões antigos respondendo ao toque
-  if (estado === "voando") musicaJogo(true);
+  musicaJogo(estado === "voando");
 }
 function alternarMusica() {
   musicaOn = !musicaOn; guardar("dragaozinho.musica", musicaOn ? "1" : "0");
   DF.audio.setMusicOn(musicaOn);
-  if (musicaOn && estado === "voando") musicaJogo(true);
+  if (musicaOn) musicaJogo(true);   // toca já nas configurações, para conferir o som
 }
 function alternarEfeitos() {
   efeitosOn = !efeitosOn; guardar("dragaozinho.efeitos", efeitosOn ? "1" : "0");
@@ -610,10 +597,11 @@ function desenharConfig() {
   botao("Efeitos: " + (efeitosOn ? "sim" : "não"), (L - 220) / 2, A * .36 + 84, 220, 46, alternarEfeitos, efeitosOn ? "#ffe14d" : "#ffffffdd");
   texto("sons de toque e de cano", A * .36 + 146, 13, "#ffffffdd");
   botao("Voltar", (L - 160) / 2, A * .36 + 184, 160, 44, fecharConfig, "#ffb4a2");
+  texto("som do aparelho: " + DF.audio.estado(), A * .36 + 256, 13, "#ffffffdd");
 }
 botaoSom.addEventListener("click", () => { abrirConfig(); botaoSom.blur(); });
 function pausar() { if (estado === "voando") { estado = "pausa"; musicaJogo(false); } }
-document.addEventListener("visibilitychange", () => { if (document.hidden) pausar(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) { pausar(); if (window.DF && DF.audio) DF.audio.dormir(); } });
 function remedir() {
   if (document.activeElement === inputNome || chaveMedidas() === medidas) return;   // o teclado aberto não muda o jogo
   ajustar(); if (estado === "inicio") reiniciar(); else pausar();
@@ -641,7 +629,7 @@ if (window.claude?.hot?.ready) window.claude.hot.ready(retomar); else retomar(wi
 const PASSO = 1 / 120;
 let antes = performance.now(), sobra = 0;
 let ultimoDesenho = 0, ultimoQuadro = 0, somaQ = 0, nQ = 0;
-const VERSAO_JOGO = 'v16';
+const VERSAO_JOGO = 'v17';
 const INTERVALO_DESENHO = 0;   // sem limite: desenha a cada quadro da tela (60 ou mais); a física segue no passo fixo
 function quadro(agora) {
   sobra += Math.min(.1, (agora - antes) / 1000);
