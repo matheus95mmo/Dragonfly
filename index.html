@@ -178,6 +178,7 @@ function encosta(x, y, w, h) {
 }
 
 function passo(dt) {
+  ave.py = ave.y; for (const b of bambus) b.px = b.x;   // posição anterior, para suavizar o desenho
   tempo += dt;
   if (estado === "inicio") { ave.y = A * .45 + Math.sin(tempo * 3) * 8; return; }
   if (estado === "pausa" || estado === "loja" || estado === "ranking") return;
@@ -489,7 +490,15 @@ function quadro(agora) {
   diagFps = diagQuadros.length;
   if (diagAntesQuadro && agora - diagToqueT < 1000) diagGapMax = Math.max(diagGapMax, agora - diagAntesQuadro);
   diagAntesQuadro = agora;
-  { const t1 = performance.now(); desenhar(); ultimoDesenho = agora; diagDesenhos.push(agora); diagDesenhos = diagDesenhos.filter(t => agora - t < 1000); diagDesenhosPs = diagDesenhos.length; diagQuadroMax = Math.max(diagQuadroMax * .95, performance.now() - t1); }
+  { const t1 = performance.now();
+    // desenho suavizado: posição entre o passo anterior e o atual (só na tela, a física não muda)
+    const a = Math.max(0, Math.min(1, sobra / PASSO));
+    const yReal = ave.y; ave.y = (ave.py ?? ave.y) + (yReal - (ave.py ?? yReal)) * a;
+    const xs = bambus.map(b => b.x);
+    for (const b of bambus) { const p0 = b.px ?? b.x; b.x = p0 + (b.x - p0) * a; }
+    desenhar();
+    ave.y = yReal; bambus.forEach((b, i) => b.x = xs[i]);
+    ultimoDesenho = agora; diagDesenhos.push(agora); diagDesenhos = diagDesenhos.filter(t => agora - t < 1000); diagDesenhosPs = diagDesenhos.length; diagQuadroMax = Math.max(diagQuadroMax * .95, performance.now() - t1); }
   requestAnimationFrame(quadro);
 }
 requestAnimationFrame(quadro);
