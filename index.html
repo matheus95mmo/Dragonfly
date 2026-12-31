@@ -244,88 +244,103 @@ function circulo(x, y, r, cor) { c.fillStyle = cor; c.beginPath(); c.arc(x, y, r
 
 // Canos em forma de torre de castelo, pré-desenhados uma vez (cache) para manter 60 FPS.
 // Luz vinda da direita (como o sol do cenário), sombra à esquerda. Mesmo tamanho, vão e colisão de antes.
-let pedraCache = null;
+const CONTORNO = { cor: "#1b2233", w: 2.6 };   // um só contorno para dragão, torres, montanhas, nuvens e chão
+let pedraCache = null, pedraChave = "";
+function mistura(hex, alvo, t) {
+  const a = [1, 3, 5].map(i => parseInt(hex.substr(i, 2), 16)), b = [1, 3, 5].map(i => parseInt(alvo.substr(i, 2), 16));
+  return "#" + a.map((v, i) => Math.round(v + (b[i] - v) * t).toString(16).padStart(2, "0")).join("");
+}
+// Torres pré-desenhadas. Cada peça tem margem (M) para o contorno não ser cortado na borda do desenho.
+const TORRE_M = 3, TORRE_S = 3;
+function flipV(cv) { const o = document.createElement("canvas"); o.width = cv.width; o.height = cv.height; const x = o.getContext("2d"); x.translate(0, o.height); x.scale(1, -1); x.drawImage(cv, 0, 0); return o; }
+const TORRE_GRUPOS = [
+  [[1, 6, 14], [3, 28, 12], [0, 18, 18], [2, 2, 10]],
+  [[0, 24, 12], [2, 10, 16], [3, 32, 10], [1, 20, 14]],
+  [[2, 16, 14], [0, 4, 10], [1, 30, 12], [3, 14, 16], [0, 34, 8]],
+];
 function pedra() {
-  if (pedraCache) return pedraCache;
-  const S = 3, W = LARGURA_BAMBU, TAMPA_L = W + 10, TAMPA_A = 24, CORPO_A = 40;
-  const DARK = "#1b2233", ESC = 1.5;
-  const mk = (w, h) => { const cv = document.createElement("canvas"); cv.width = Math.ceil(w * S); cv.height = Math.ceil(h * S); const x = cv.getContext("2d"); x.scale(S, S); return [cv, x]; };
-  // volume cilíndrico: sombra à esquerda, luz à direita
-  const cilindro = (ctx, w) => {
-    const g = ctx.createLinearGradient(0, 0, w, 0);
-    g.addColorStop(0, "#3a4350"); g.addColorStop(.3, "#7c8694"); g.addColorStop(.62, "#c4ccd6");
-    g.addColorStop(.84, "#98a2af"); g.addColorStop(1, "#5a6472");
-    return g;
+  const cen = cenario, pal = cen.montes || ["#9cc7ea", "#5f97c4", "#3f7d5a"];
+  const chave = pal.join();
+  if (pedraCache && pedraChave === chave) return pedraCache;
+  pedraChave = chave;
+  const stone = { claro: mistura("#e6dccb", "#ffffff", .3), meio: mistura(mistura(pal[1], "#d2c6ad", .55), "#ffffff", .05), escuro: mistura(pal[1], "#2a3550", .45) };
+  const DARK = CONTORNO.cor, LW = CONTORNO.w, M = TORRE_M, S = TORRE_S;
+  const mk = (w, h) => { const cv = document.createElement("canvas"); cv.width = Math.ceil((w + 2 * M) * S); cv.height = Math.ceil((h + 2 * M) * S); const x = cv.getContext("2d"); x.scale(S, S); x.translate(M, M); return [cv, x]; };
+  const pedraFaixa = (ctx, w, h) => {   // cor chapada com uma sombra só, do lado oposto à luz
+    ctx.fillStyle = stone.meio; ctx.fillRect(0, 0, w, h);
+    const g = ctx.createLinearGradient(0, 0, w * .6, 0);
+    g.addColorStop(0, stone.escuro); g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = stone.claro; ctx.fillRect(w - 3, 0, 3, h);
   };
-  const TONS = [0, -7, 4, -3, 6, -9, 2, -5, 8, -2, -6, 3];
-  const tom = (ctx, n, x, y, w, h) => {
-    const t = TONS[n % TONS.length];
-    if (t === 0) return;
-    ctx.fillStyle = t > 0 ? "rgba(255,255,255," + (t / 100).toFixed(2) + ")" : "rgba(0,0,0," + (-t / 100).toFixed(2) + ")";
-    ctx.fillRect(x, y, w, h);
-  };
-  // corpo: blocos irregulares de pedra, 40 de altura, repetidos ao longo do cano
-  const [corpo, cc] = mk(W, CORPO_A);
-  cc.fillStyle = DARK; cc.fillRect(0, 0, W, CORPO_A);
-  cc.fillStyle = cilindro(cc, W); cc.fillRect(ESC, 0, W - 2 * ESC, CORPO_A);
-  for (let r = 0; r < 4; r++) {
-    const y0 = r * 10, off = (r % 2) * 14;
-    for (let k = -1; k < 3; k++) {
-      const x0 = ESC + off + k * 28, x1 = x0 + 28;
-      const a = Math.max(ESC, x0), b = Math.min(W - ESC, x1);
-      if (b > a) {
-        tom(cc, r * 3 + k + 1, a, y0, b - a, 10);
-        cc.fillStyle = "rgba(255,255,255,.22)"; cc.fillRect(a, y0, b - a, 1);     // relevo: aresta de luz no topo
-        cc.fillStyle = "rgba(20,25,35,.22)"; cc.fillRect(a, y0 + 9, b - a, 1);    // e sombra na base
-      }
-      cc.fillStyle = "rgba(20,25,35,.35)"; if (x0 > ESC && x0 < W - ESC) cc.fillRect(x0, y0, 1, 10);
+  // corpo: três variações do mesmo bloco, para o padrão não repetir em escada
+  const corpos = TORRE_GRUPOS.map(grupos => {
+    const W = LARGURA_BAMBU, A_ = 40;
+    const [cv, cc] = mk(W, A_);
+    cc.fillStyle = DARK; cc.fillRect(-LW / 2, 0, W + LW, A_);            // contorno dos dois lados, centrado na silhueta
+    cc.save(); cc.translate(LW / 2, 0);
+    pedraFaixa(cc, W - LW, A_);
+    for (const [r, x0, n] of grupos) {
+      const y0 = r * 10;
+      cc.fillStyle = "rgba(255,255,255,.10)"; cc.fillRect(x0, y0, n, 10);
+      cc.fillStyle = "rgba(20,25,35,.14)"; cc.fillRect(x0, y0 + 9, n, 1);
+      cc.fillStyle = "rgba(20,25,35,.14)"; cc.fillRect(x0 + n, y0, 1, 10);
     }
-    cc.fillStyle = "rgba(20,25,35,.35)"; cc.fillRect(ESC, y0, W - 2 * ESC, 1);
-  }
-  // janela de torre: arco com profundidade e luz interna discreta
+    cc.restore();
+    return cv;
+  });
+  // janela de torre
   const [janela, jc] = mk(14, 22);
   jc.fillStyle = DARK; jc.fillRect(0, 7, 14, 15); jc.beginPath(); jc.arc(7, 7, 7, Math.PI, 0); jc.fill();
   jc.fillStyle = "#2b3446"; jc.fillRect(3, 9, 8, 13); jc.beginPath(); jc.arc(7, 9, 4, Math.PI, 0); jc.fill();
   jc.fillStyle = "#ffd98a40"; jc.fillRect(4, 14, 6, 7);
-  jc.fillStyle = "rgba(0,0,0,.45)"; jc.fillRect(3, 9, 1.5, 13);   // sombra do batente
-  // boca (tampa): bloco com ameias, com sombra sob as ameias
-  const [tampa, tc] = mk(TAMPA_L, TAMPA_A);
-  const forma = (ctx, cor, g) => {
+  // boca: bloco com 4 ameias de verdade, com vãos vazios entre elas
+  const TL = 68, TA = 24, AM = 10, AMX = [3, 19, 35, 51], AMW = 11;
+  const tampaForma = (ctx, cor, g) => {
     ctx.fillStyle = cor;
-    ctx.fillRect(-g, 7 - g, TAMPA_L + 2 * g, 17 + 2 * g);
-    for (let i = 0; i < 4; i++) ctx.fillRect(5 + i * 16 - g, -g, 10 + 2 * g, 7 + g);
+    ctx.fillRect(-g, AM - g, TL + 2 * g, TA - AM + 2 * g);
+    for (const x of AMX) ctx.fillRect(x - g, -g, AMW + 2 * g, AM + g);
   };
-  forma(tc, DARK, ESC);
-  tc.fillStyle = cilindro(tc, TAMPA_L); tc.fillRect(0, 7, TAMPA_L, 17);
-  for (let i = 0; i < 4; i++) { tc.fillStyle = cilindro(tc, TAMPA_L); tc.fillRect(5 + i * 16, 0, 10, 7); }
-  const sob = tc.createLinearGradient(0, 7, 0, 12); sob.addColorStop(0, "rgba(0,0,0,.45)"); sob.addColorStop(1, "rgba(0,0,0,0)");
-  tc.fillStyle = sob; tc.fillRect(0, 7, TAMPA_L, 5);
-  tc.fillStyle = "rgba(255,255,255,.25)"; for (let i = 0; i < 4; i++) tc.fillRect(5 + i * 16, 0, 10, 1);   // borda de luz nas ameias
-  const [tampaInv, ti] = mk(TAMPA_L, TAMPA_A);
-  ti.translate(0, TAMPA_A); ti.scale(1, -1);
-  ti.drawImage(tampa, 0, 0, TAMPA_L, TAMPA_A);
-  // sombra projetada na parede, abaixo (ou acima, espelhada) da boca
-  const [sombra, so] = mk(W, 10);
+  const [tampa, tc] = mk(TL, TA);
+  tampaForma(tc, DARK, LW / 2);
+  tc.fillStyle = stone.meio; tc.fillRect(0, AM, TL, TA - AM);
+  const sob = tc.createLinearGradient(0, AM, 0, AM + 4); sob.addColorStop(0, "rgba(0,0,0,.35)"); sob.addColorStop(1, "rgba(0,0,0,0)");
+  tc.fillStyle = sob; tc.fillRect(0, AM, TL, 4);
+  for (const x of AMX) { tc.fillStyle = stone.meio; tc.fillRect(x, 0, AMW, AM); tc.fillStyle = stone.claro; tc.fillRect(x, 0, AMW, 1); }
+  const tampaInv = flipV(tampa);
+  // base alargada, com contorno por todos os lados
+  const [base, bs] = mk(LARGURA_BAMBU + 16, 14);
+  bs.fillStyle = DARK; bs.fillRect(-LW / 2, -LW / 2, LARGURA_BAMBU + 16 + LW, 14 + LW / 2);
+  pedraFaixa(bs, LARGURA_BAMBU + 16, 14);
+  // sombra projetada, abaixo (ou acima, espelhada) da boca
+  const [sombra, so] = mk(LARGURA_BAMBU, 10);
   const gs = so.createLinearGradient(0, 0, 0, 10); gs.addColorStop(0, "rgba(0,0,0,.42)"); gs.addColorStop(1, "rgba(0,0,0,0)");
-  so.fillStyle = gs; so.fillRect(0, 0, W, 10);
-  const [sombraInv, si] = mk(W, 10);
-  si.translate(0, 10); si.scale(1, -1); si.drawImage(sombra, 0, 0, W, 10);
-  pedraCache = { corpo, janela, tampa, tampaInv, sombra, sombraInv, CORPO_A };
+  so.fillStyle = gs; so.fillRect(0, 0, LARGURA_BAMBU, 10);
+  const sombraInv = flipV(sombra);
+  pedraCache = { corpos, janela, tampa, tampaInv, sombra, sombraInv, base, CORPO_A: 40 };
   return pedraCache;
 }
 
 function bambu(x, y, h, pontaEmBaixo) {
   if (h <= 0) return;
-  const P = pedra(), W = LARGURA_BAMBU;
+  const P = pedra(), W = LARGURA_BAMBU, M = TORRE_M;
   for (let yy = y; yy < y + h; yy += P.CORPO_A) {
     const hh = Math.min(P.CORPO_A, y + h - yy);
-    c.drawImage(P.corpo, 0, 0, P.corpo.width, hh * 3, x, yy, W, hh);
+    const v = P.corpos[(Math.floor(yy / P.CORPO_A) * 5 + 2) % P.corpos.length];
+    c.drawImage(v, 0, M * TORRE_S, v.width, hh * TORRE_S, x - M, yy, W + 2 * M, hh + (hh === P.CORPO_A ? 0.6 : 0));   // sobreposição: sem linhas entre blocos
   }
   if (h > 110) c.drawImage(P.janela, x + (W - 14) / 2, y + h / 2 - 11, 14, 22);   // uma janela por torre
   const boca = pontaEmBaixo ? y + h - 24 : y;
-  c.drawImage(pontaEmBaixo ? P.tampaInv : P.tampa, x - 5, boca, W + 10, 24);
-  if (pontaEmBaixo) c.drawImage(P.sombraInv, x, boca - 10, W, 10);
-  else c.drawImage(P.sombra, x, boca + 24, W, 10);
+  c.drawImage(pontaEmBaixo ? P.tampaInv : P.tampa, x - 5 - M, boca - M, W + 10 + 2 * M, 24 + 2 * M);
+  if (pontaEmBaixo) c.drawImage(P.sombraInv, x - M, boca - 10 - M, W + 2 * M, 10 + 2 * M);
+  else c.drawImage(P.sombra, x - M, boca + 24 - M, W + 2 * M, 10 + 2 * M);
+  if (!pontaEmBaixo) {
+    const sol = A - CHAO;   // a torre de baixo nasce do chão
+    c.fillStyle = "rgba(0,0,0,.22)"; c.beginPath(); c.ellipse(x + W / 2, sol + 2, W / 2 + 12, 4, 0, 0, 7); c.fill();
+    c.drawImage(P.base, x - 8 - M, sol - 12 - M, W + 16 + 2 * M, 14 + 2 * M);
+    c.fillStyle = cenario.chaoTopo || "#6fbf3a";
+    for (let i = -6; i <= W + 6; i += 9) c.fillRect(x + i, sol - 16 + (i % 2 ? 0 : 2), 2, 5);
+  }
 }
 
 function medalha() {
@@ -367,6 +382,18 @@ function anguloVisual() {
   return angVis;
 }
 
+// Estado visual das asas (só desenho; a física não muda)
+let asaFase = 0, asaTempoAnt = -1, batidaVis = 0;
+function atualizarAsas() {
+  const agora = performance.now();
+  const dt = asaTempoAnt < 0 ? 0 : Math.min(.05, (agora - asaTempoAnt) / 1000);
+  asaTempoAnt = agora;
+  const alvo = Math.max(0, 1 - (tempo - ultimoToque) / .6);
+  batidaVis += (alvo - batidaVis) * (1 - Math.exp(-dt / .03));
+  asaFase += (14 + 6 * batidaVis) * dt;
+  return [batidaVis, asaFase];
+}
+
 function desenharDragao() {
   const d = dragao;
   if (d.df && window.DF && DF.sprites && DF.sprites.hero) {
@@ -382,16 +409,21 @@ function desenharDragao() {
   c.translate(ave.x, ave.y);
   c.rotate(anguloVisual());
   const LIN = cenario.bambuLinha || "#0b1026";   // mesmo contorno dos canos
-  const acabar = () => { c.strokeStyle = LIN; c.lineWidth = 2.6; c.lineJoin = "round"; c.stroke(); };
+  const acabar = () => { c.strokeStyle = CONTORNO.cor; c.lineWidth = CONTORNO.w; c.lineJoin = "round"; c.stroke(); };
   const forma = (cor, pontos_) => { c.fillStyle = cor; c.beginPath(); pontos_.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); c.fill(); acabar(); };
   const circulo = (x, y, r, cor) => { c.fillStyle = cor; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); if (r > 4) { c.beginPath(); c.arc(x, y, r, 0, 7); acabar(); } };
-  // batida: forte logo após o toque e se desfaz aos poucos; planando na descida
-  const batida = Math.max(0, 1 - (tempo - ultimoToque) / .6);
+  // batida: a fase é acumulada (sem saltos), a força sobe em ~60 ms a cada toque e se desfaz; as duas asas batem juntas
+  const [bat, fase] = atualizarAsas();
   const planando = Math.max(0, Math.min(1, ave.v / 620));
-  const asa = estado === "fim" ? 4 : Math.sin(tempo * (16 + 6 * batida)) * (6 + 9 * batida) - 4 * planando;
-  forma(d.asaT, [[-2, -6], [-20, -18 + asa], [-13, -8 + asa / 2], [-18, -3 + asa / 2], [-6, 0]]);  // asa de trás
-  c.strokeStyle = d.cauda; c.lineWidth = 6; c.lineCap = "round";
-  c.beginPath(); c.moveTo(-8, 6); c.quadraticCurveTo(-22, 14 + Math.sin(tempo * 7) * 2, -25, 2 + Math.sin(tempo * 7 + 1) * 1.5); c.stroke();                   // rabo
+  const amp = 6 + 8 * bat;
+  const fim = estado === "fim";
+  const asaBase = fim ? 2 : Math.sin(fase) * amp - 4 * planando;                  // base da asa
+  const asaPonta = fim ? 2 : Math.sin(fase - .4) * amp - 4 * planando;            // a ponta atrasa um pouco
+  const asaAtras = fim ? 2 : Math.sin(fase - .15) * amp - 4 * planando;           // a de trás segue com um atraso pequeno
+  forma(d.asaT, [[-2, -6], [-20, -18 + asaAtras], [-13, -8 + asaAtras / 2], [-18, -3 + asaAtras / 2], [-6, 0]]);  // asa de trás
+  const caudaPath = () => { c.beginPath(); c.moveTo(-8, 6); c.quadraticCurveTo(-22, 14 + Math.sin(tempo * 7) * 2, -25, 2 + Math.sin(tempo * 7 + 1) * 1.5); };
+  c.lineCap = "round"; caudaPath(); c.strokeStyle = CONTORNO.cor; c.lineWidth = 6 + CONTORNO.w; c.stroke();
+  caudaPath(); c.strokeStyle = d.cauda; c.lineWidth = 6; c.stroke();                   // rabo
   forma(d.chifre, [[-28, 5], [-25, -6], [-21, 4]]);
   circulo(-2, 3, 12, d.corpo);                                   // corpo
   circulo(-6, -2, 3.2, "#ffffff55");                            // brilho liso
@@ -402,7 +434,7 @@ function desenharDragao() {
   circulo(17, -1, 6.5, d.corpo);                                 // focinho
   circulo(20, -3, 1.3, "#3d1a63");                               // narina
   circulo(9, -8, 4.5, "#fff"); circulo(10.5, -8, 2.6, "#111"); circulo(11.3, -9, .9, "#fff");
-  forma(d.asaF, [[-4, 0], [-19, -10 - asa], [-12, 1 - asa / 2], [-13, 7 - asa / 3], [1, 5]]);     // asa da frente
+  forma(d.asaF, [[-4, 0], [-19, -10 + asaPonta], [-12, 1 + asaBase / 2], [-13, 7 + asaBase / 3], [1, 5]]);     // asa da frente
   c.restore();
 }
 
@@ -443,12 +475,13 @@ function desenharMontanhas(cen) {
     }
     c.lineTo(L + 4, A); c.closePath();
     c.fillStyle = m.cor; c.fill();
+    c.strokeStyle = CONTORNO.cor; c.lineWidth = CONTORNO.w; c.lineJoin = "round"; c.stroke();
     const g = c.createLinearGradient(0, 0, L, 0);
     g.addColorStop(0, "rgba(0,0,0," + m.sombra + ")"); g.addColorStop(1, "rgba(255,255,255," + m.sombra + ")");
     c.fillStyle = g; c.fill();
   }
   const n = c.createLinearGradient(0, A * .5, 0, A * .8);
-  n.addColorStop(0, "rgba(255,255,255,0)"); n.addColorStop(1, "rgba(255,255,255,.28)");
+  n.addColorStop(0, "rgba(255,255,255,0)"); n.addColorStop(.7, "rgba(255,255,255,.28)"); n.addColorStop(1, "rgba(255,255,255,0)");
   c.fillStyle = n; c.fillRect(0, A * .5, L, A * .3);
 }
 
@@ -459,18 +492,30 @@ function cena() {
   c.fillStyle = ceu; c.fillRect(0, 0, L, A);
   if (cen.estrelas) for (const s of estrelas) circulo(s.x, s.y * A * .6, s.r, "#ffffffcc");
   for (const [x, y] of [[60, .16], [250, .28], [150, .08]]) {
-    circulo(x, A * y, 20, cen.nuvem); circulo(x + 22, A * y - 10, 26, cen.nuvem); circulo(x + 48, A * y, 19, cen.nuvem);
+    // contorno primeiro (por baixo), depois o preenchimento: sem linhas internas entre as bolhas
+    const bolhas = [[x, A * y, 20], [x + 22, A * y - 10, 26], [x + 48, A * y, 19]];
+    c.beginPath(); for (const [bx, by, br] of bolhas) { c.moveTo(bx + br, by); c.arc(bx, by, br, 0, 7); }
+    c.strokeStyle = CONTORNO.cor; c.lineWidth = CONTORNO.w; c.lineJoin = "round"; c.stroke();
+    c.beginPath(); for (const [bx, by, br] of bolhas) { c.moveTo(bx + br, by); c.arc(bx, by, br, 0, 7); }
+    c.fillStyle = "#ffffff"; c.fill(); c.fillStyle = cen.nuvem; c.fill();   // base opaca esconde as linhas internas
   }
   desenharMontanhas(cen);
-  for (let x = 0; x <= L; x += 40) circulo(x, A - CHAO, 46 + (x % 120) / 6, cen.grama);
+  // moitas de grama: contorno por baixo e preenchimento depois, sem linhas internas
+  const moitas = []; for (let x = 0; x <= L; x += 40) moitas.push([x, 46 + (x % 120) / 6]);
+  c.beginPath(); for (const [x, r] of moitas) { c.moveTo(x + r, A - CHAO); c.arc(x, A - CHAO, r, Math.PI, 0); }
+  c.strokeStyle = CONTORNO.cor; c.lineWidth = CONTORNO.w * 2; c.stroke();
+  c.beginPath(); for (const [x, r] of moitas) { c.moveTo(x + r, A - CHAO); c.arc(x, A - CHAO, r, Math.PI, 0); }
+  c.fillStyle = cen.grama; c.fill();
   c.fillStyle = cen.chao; c.fillRect(0, A - CHAO, L, CHAO);
   c.fillStyle = cen.chaoTopo; c.fillRect(0, A - CHAO, L, 8);
+  c.strokeStyle = CONTORNO.cor; c.lineWidth = CONTORNO.w; c.beginPath(); c.moveTo(0, A - CHAO); c.lineTo(L, A - CHAO); c.stroke();
   const desloca = estado === "fim" || estado === "pausa" || estado === "loja" || estado === "ranking" ? 0 : (tempo * 140) % 24;
   for (let x = -desloca; x < L; x += 24) c.fillRect(x, A - CHAO + 8, 4, 10);
   for (const b of bambus) {
     bambu(b.x, 0, b.cima, true);
     bambu(b.x, b.baixo, A - CHAO - b.baixo, false);
   }
+  c.fillStyle = cenario.ceuB + "1f"; c.fillRect(0, 0, L, A);   // névoa leve da cor do céu, junta tudo na mesma luz
   desenharDragao();
 }
 
@@ -626,7 +671,7 @@ if (window.claude?.hot?.ready) window.claude.hot.ready(retomar); else retomar(wi
 const PASSO = 1 / 120;
 let antes = performance.now(), sobra = 0;
 let ultimoDesenho = 0;
-const VERSAO_JOGO = 'v10';
+const VERSAO_JOGO = 'v12';
 const INTERVALO_DESENHO = 0;   // sem limite: desenha a cada quadro da tela (60 ou mais); a física segue no passo fixo
 function quadro(agora) {
   sobra += Math.min(.1, (agora - antes) / 1000);
