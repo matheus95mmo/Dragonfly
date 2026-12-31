@@ -36,7 +36,7 @@ const CORES = {
 };
 const BOLAS = ["#ff5a5f", "#ffd23f", "#5cc8ff", "#ff8fd0"];
 
-let px = 2, A = 780, C = CORES.dia, F = null, chave = "";
+let px = 2, A = 780, EX = 0, C = CORES.dia, F = null, chave = "";
 // Folha: desenho guardado, em coordenadas próprias (x0..x1, y0..y1)
 function folha(x0, y0, x1, y1, desenho, escala = px) {
   const cv = document.createElement("canvas");
@@ -192,8 +192,8 @@ function pintarTopoArvore(c) {
 // ---------- Chão ----------
 const P_CHAO = 360, P_MONTE = 480, P_COL = 400;
 function pintarChao(c) {
-  const W = P_CHAO + 4; c.fillStyle = C.terra[0]; c.fillRect(-2, 0, W + 4, 80); c.fillStyle = C.terra[1]; c.fillRect(-2, 46, W + 4, 40);
-  [[30, 32, 11, 6], [118, 42, 14, 7], [196, 30, 9, 5], [268, 47, 13, 7], [330, 32, 12, 6], [70, 57, 8, 5], [232, 61, 8, 4], [164, 58, 9, 5]].forEach(([x, y, a, b]) => { c.fillStyle = C.terra[2]; c.beginPath(); c.ellipse(x, y, a, b, 0, 0, 7); c.fill(); traco(c, null, 1.6); });
+  const W = P_CHAO + 4; c.fillStyle = C.terra[0]; c.fillRect(-2, 0, W + 4, 80); c.fillStyle = C.terra[1]; c.fillRect(-2, EX ? 41 : 46, W + 4, 120);
+  (EX ? [[30, 31, 11, 5], [112, 33, 9, 4.5], [196, 31, 9, 4.5], [262, 33, 11, 5], [330, 31, 10, 5], [70, 76, 12, 6], [160, 84, 9, 5], [232, 74, 10, 5], [306, 86, 12, 6]] : [[30, 32, 11, 6], [118, 42, 14, 7], [196, 30, 9, 5], [268, 47, 13, 7], [330, 32, 12, 6], [70, 57, 8, 5], [232, 61, 8, 4], [164, 58, 9, 5]]).forEach(([x, y, a, b]) => { c.fillStyle = C.terra[2]; c.beginPath(); c.ellipse(x, y, a, b, 0, 0, 7); c.fill(); traco(c, null, 1.6); });
   let d = `M-20,0L${W + 16},0L${W + 16},9`; for (let x = 378; x > -20; x -= 18) d += `L${x},9Q${x - 4},19 ${x - 9},12Q${x - 13},22 ${x - 18},9`;
   const g = P(d + "Z"); c.fillStyle = C.grama[0]; c.fill(g); c.fillStyle = C.grama[1]; c.fillRect(-2, 0, W + 4, 5); traco(c, g);
   if (C.flor) [92, 205, 300].forEach(x => { c.beginPath(); c.moveTo(x, 1); c.quadraticCurveTo(x, -8, x - 3, -11); traco(c, null, 1.9); for (let i = 0; i < 5; i++) { c.fillStyle = C.flor; c.beginPath(); c.arc(x - 3 + Math.cos(i * 1.257) * 3.4, -13 + Math.sin(i * 1.257) * 3.4, 2.6, 0, 7); c.fill(); traco(c, null, 1); } c.fillStyle = "#ffc53a"; c.beginPath(); c.arc(x - 3, -13, 2.1, 0, 7); c.fill(); });
@@ -201,9 +201,9 @@ function pintarChao(c) {
 
 const c1 = x => -98 + 13 * Math.sin(TAU * x / P_COL) + 6 * Math.sin(2 * TAU * x / P_COL + 1);
 const c2 = x => -42 + 13 * Math.sin(TAU * x / P_COL + 2.4) + 5 * Math.sin(2 * TAU * x / P_COL);
-function preparar(id, altura, escala, L) {
-  const k = [id, altura.toFixed(1), escala.toFixed(3)].join();
-  if (k === chave) return; chave = k; px = escala; A = altura; C = CORES[id] || CORES.dia;
+function preparar(id, altura, escala, L, extra = 0) {
+  const k = [id, altura.toFixed(1), escala.toFixed(3), extra.toFixed(1)].join();
+  if (k === chave) return; chave = k; px = escala; A = altura; EX = extra; C = CORES[id] || CORES.dia;
   const s = Math.max(.62, Math.min(1.12, (A - 70) / 650));
   const montes = (lista, by, cor, sem) => c => { lista.forEach(([x, h, l, r], i) => { for (const o of [-P_MONTE, 0, P_MONTE]) pintarMonte(c, x + o, h * s, l * (.4 + .6 * s), r * (.4 + .6 * s), by, cor, sem + i); }); };
   F = {
@@ -216,7 +216,7 @@ function preparar(id, altura, escala, L) {
       [[40, 9, .8], [62, 14, 1], [84, 8, .7], [226, 14, .95], [300, 10, .8], [322, 15, 1.1], [346, 9, .85]].forEach(([x, y, e]) => pintarPinho(c, x, c1(x) + y, e));
     }),
     col2: folha(0, -72, P_COL + 4, 2, c => pintarColina(c, P_COL + 4, c2, C.col2, 6)),
-    chao: folha(0, -22, P_CHAO + 4, 74, pintarChao),
+    chao: folha(0, -22, P_CHAO + 4, 74 + EX, pintarChao),
     nuvens: C.cristais ? [] : NUVENS.map(([, , s]) => folha(-52 * s, -36 * s, 58 * s, 28 * s, c => bolhas(c, [[-34, 6, 13], [-17, -3, 18], [5, -9, 22], [26, 0, 17], [41, 7, 11], [4, 8, 15]].map(b => b.map(v => v * s)), C.nuvem[1], C.nuvem[0]))),
     teto: C.cristais ? folha(0, -4, P_COL + 4, 130, c => { [[20, 70, 24], [62, 40, 18], [120, 96, 26], [168, 46, 20], [230, 80, 26], [280, 38, 18], [330, 110, 24], [376, 54, 22]].forEach(([x, h, w], i) => forma(c, `M${x - w},-6Q${x - w * .3},${h * .3} ${x},${h}Q${x + w * .3},${h * .3} ${x + w},-6Z`, i % 3 ? C.nuvem[0] : C.pinho[0], `M${x + 1},${h + 4}L${x + 2},-8H${x + w + 4}V${h}Z`, i % 3 ? C.nuvem[1] : C.pinho[1])); }) : null,
   };
@@ -407,5 +407,5 @@ function miniCena(id) {
   }, 3);
   C = antes; return minis[id];
 }
-return { K, LW, preparar, fundo, obstaculos, frente, personagem, miniCena, por };
+return { K, LW, cores: () => ({ ceu: C.ceu[0], terra: C.terra[1] }), preparar, fundo, obstaculos, frente, personagem, miniCena, por };
 })();
