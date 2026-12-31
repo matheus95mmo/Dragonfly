@@ -1,13 +1,11 @@
 // DragonFly: funciona sem internet depois da primeira abertura.
-const VERSAO = 'dragonfly-web-v13';
+const VERSAO = 'dragonfly-web-v14';
 const ARQUIVOS = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './js/world.js',
   './js/fx.js',
-  './js/sprites.js',
-  './js/dragon.js',
+  './js/arte.js',
   './icons/icon-192.png',
   './icons/icon-512.png'
 ];

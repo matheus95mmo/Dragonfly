@@ -17,17 +17,15 @@
   body { touch-action:none; user-select:none; -webkit-user-select:none; -webkit-tap-highlight-color:transparent; font-family:system-ui,sans-serif; }
   #jogo { display:block; margin:0 auto; }
   #som { position:fixed; right:calc(12px + env(safe-area-inset-right)); top:calc(12px + env(safe-area-inset-top));
-         width:44px; height:44px; padding:0; display:flex; align-items:center; justify-content:center; border-radius:22px; border:1px solid #ffffff55; background:#00000055; color:#fff; }
+         width:44px; height:44px; padding:0; display:flex; align-items:center; justify-content:center; border:0; background:none; }
 </style>
 </head>
 <body>
 <canvas id="jogo" aria-label="Jogo DragonFly: toque na tela ou aperte espaço para voar"></canvas>
-<button id="som" type="button" aria-label="Configurações" title="Configurações"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/><circle cx="12" cy="12" r="7.5" stroke-dasharray="3 2.2"/></svg></button>
-<input id="nome" type="text" maxlength="12" autocomplete="off" aria-label="Seu nome no ranking" hidden style="position:fixed;left:50%;bottom:16px;transform:translateX(-50%);width:200px;height:40px;font-size:16px;text-align:center;border-radius:10px;border:2px solid #0b1026;z-index:5">
-<script src="js/world.js"></script>
+<button id="som" type="button" aria-label="Configurações" title="Configurações"><svg viewBox="-1 -1 26 26" width="38" height="38" fill="#fff" stroke="#2c1c45" stroke-width="1.6" stroke-linejoin="round" fill-rule="evenodd" aria-hidden="true"><path d="M19.13,10.03L22.41,10.00L22.41,14.00L19.13,13.97L18.44,15.65L20.78,17.94L17.94,20.78L15.65,18.44L13.97,19.13L14.00,22.41L10.00,22.41L10.03,19.13L8.35,18.44L6.06,20.78L3.22,17.94L5.56,15.65L4.87,13.97L1.59,14.00L1.59,10.00L4.87,10.03L5.56,8.35L3.22,6.06L6.06,3.22L8.35,5.56L10.03,4.87L10.00,1.59L14.00,1.59L13.97,4.87L15.65,5.56L17.94,3.22L20.78,6.06L18.44,8.35ZM15.4,12A3.4,3.4 0 1 0 8.6,12A3.4,3.4 0 1 0 15.4,12Z"/></svg></button>
+<input id="nome" type="text" maxlength="12" autocomplete="off" aria-label="Seu nome no ranking" hidden style="position:fixed;left:50%;bottom:16px;transform:translateX(-50%);width:200px;height:40px;font-size:16px;text-align:center;border-radius:10px;border:2px solid #2c1c45;z-index:5">
 <script src="js/fx.js"></script>
-<script src="js/sprites.js"></script>
-<script src="js/dragon.js"></script>
+<script src="js/arte.js"></script>
 <script>
 "use strict";
 const tela = document.getElementById("jogo");
@@ -36,7 +34,7 @@ const botaoSom = document.getElementById("som");
 
 // Mundo lógico: largura fixa, altura acompanha o formato da tela
 const L = 360;
-let A = 640, escala = 1;
+let A = 640, escala = 1, escalaTela = 0, dprMax = 2;
 const CHAO = 70;            // altura do chão
 const JOGO = 520;           // altura da faixa onde os vãos podem aparecer
 const GRAVIDADE = 1500, IMPULSO = -420, LARGURA_BAMBU = 58, DISTANCIA = 220, RAIO = 13;
@@ -48,13 +46,17 @@ const DRAGOES = {
   verde:   { nome: "Verdinho",  preco: 15, corpo: "#4fb86b", cauda: "#2f8a4a", asaT: "#2f7fb8", asaF: "#5fb7e8", chifre: "#f4e17a", barriga: "#fff3c4" },
   dourado: { nome: "Dourado",   preco: 40, corpo: "#e0b13a", cauda: "#b8861f", asaT: "#7a3b12", asaF: "#c8642c", chifre: "#fff0a8", barriga: "#fffbe0" },
   gelo:    { nome: "Gelado",    preco: 60, corpo: "#8fd8f2", cauda: "#5fb3d8", asaT: "#c7f0ff", asaF: "#f2fbff", chifre: "#ffffff", barriga: "#e8f8ff" },
+  pomba:   { nome: "Pomba branca", preco: 50, desenho: "pomba", corpo: "#ffffff", cauda: "#e3ecf8", asaT: "#c5d6ee", asaF: "#f6faff" },
+  morcego: { nome: "Morcego",   preco: 50, desenho: "morcego", corpo: "#8672c4", cauda: "#5f4d9c", asaT: "#a24f8e", asaF: "#c768a4" },
+  papai:   { nome: "Papai Noel", preco: 80, desenho: "papai", corpo: "#e23b42" },
 };
-const CENARIOS = {
-  dia:        { nome: "Dia de sol", montes: ["#9cc7ea","#5f97c4","#3f7d5a"], mundo: 0,     preco: 0,  ceuA: "#5ab8e6", ceuB: "#c9f0f5", nuvem: "#ffffffdd", grama: "#8fd16a", chao: "#e3cf8a", chaoTopo: "#6fbf3a", bambuA: "#4f9a2a", bambuB: "#b5e655", bambuC: "#3c7a22", bambuLinha: "#254d18" },
-  entardecer: { nome: "Entardecer", montes: ["#e7a58a","#b56e6e","#5e4a5e"], mundo: 1,     preco: 20, ceuA: "#f7885e", ceuB: "#ffd9a0", nuvem: "#ffe2c4dd", grama: "#c7865a", chao: "#d9a766", chaoTopo: "#a96a3a", bambuA: "#7a4a20", bambuB: "#d7a25a", bambuC: "#5e3a18", bambuLinha: "#3b2410" },
-  noite:      { nome: "Noite estrelada", montes: ["#3b4a78","#26335c","#1c3a3d"], mundo: 3, preco: 35, ceuA: "#1b1f4a", ceuB: "#3a3f7a", nuvem: "#8b90c8aa", grama: "#2e5a4a", chao: "#4a4560", chaoTopo: "#2e8a6a", bambuA: "#1f5a4a", bambuB: "#5fd3b0", bambuC: "#154034", bambuLinha: "#0a2620", estrelas: true },
-  caverna:    { nome: "Caverna de cristal", montes: ["#5a4f7a","#3d3560","#2f5a63"], preco: 45, mundo: 2, ceuA: "#2a2446", ceuB: "#4a3f6a", nuvem: "#5a5080aa", grama: "#4a4f6a", chao: "#4a4560", chaoTopo: "#7a6fa0", bambuA: "#2f6a7a", bambuB: "#8fe0e6", bambuC: "#1f4a58", bambuLinha: "#12303a" },
-  neve:       { nome: "Inverno", montes: ["#dfeaf5","#b7cde0","#8fb2c8"],        preco: 50, ceuA: "#a9d8f0", ceuB: "#eef8ff", nuvem: "#ffffff", grama: "#f5fbff", chao: "#dfe9f0", chaoTopo: "#ffffff", bambuA: "#2e6b8a", bambuB: "#9ad8f2", bambuC: "#1f4f6a", bambuLinha: "#163a50" },
+const CENARIOS = {   // as cores de cada cenário ficam em js/arte.js
+  dia:        { nome: "Dia de sol",         mundo: 0, preco: 0 },
+  entardecer: { nome: "Entardecer",         mundo: 1, preco: 20 },
+  noite:      { nome: "Noite estrelada",    mundo: 3, preco: 35 },
+  caverna:    { nome: "Caverna de cristal", mundo: 2, preco: 45 },
+  neve:       { nome: "Inverno",            mundo: 0, preco: 50 },
+  natal:      { nome: "Natal",              mundo: 0, preco: 60 },
 };
 
 function guardar(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
@@ -78,8 +80,7 @@ document.addEventListener("touchmove", e => e.preventDefault(), { passive: false
 document.addEventListener("gesturestart", e => e.preventDefault());
 document.addEventListener("contextmenu", e => e.preventDefault());
 let audioLiberado = false;
-let mini = null, miniCtx = null;
-let distancia = 0;
+let distancia = 0, distAnt = 0;
 // ---------- Jogadores (vários no mesmo aparelho) ----------
 const normNome = t => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
 const limparNome = t => String(t || "").replace(/\s+/g, " ").trim().slice(0, 12) || "Jogador";
@@ -132,10 +133,16 @@ function salvarTudo() {
   guardar("dragaozinho.ranking", JSON.stringify(ranking));
 }
 ranking = consolidar(ranking);
+// Ao abrir, recupera o que estava salvo do jogador atual antes de gravar qualquer coisa.
+{
+  const meu = lerJSON("dragaozinho.dados", {})[jogadorId];
+  if (meu) ({ creditos, donos, equipado, recorde } = meu);
+  const linha = ranking.find(r => r.id === jogadorId);
+  if (linha) recorde = Math.max(recorde, linha.pontos);
+}
 salvarTudo();
 const inputNome = document.getElementById("nome");
 
-const estrelas = Array.from({ length: 60 }, () => ({ x: Math.random() * L, y: Math.random(), r: Math.random() * 1.3 + .3 }));
 
 // Administrador (todas as skins, personagens e cenários liberados): comparação por hash do nome normalizado.
 const ADMIN_HASH = 3630263654;
@@ -145,19 +152,23 @@ function possui(tipo, id) { return ehAdmin() || donos.includes(tipo + ":" + id);
 function aplicarVisual() {
   dragao = DRAGOES[equipado.dragao] || DRAGOES.roxo;
   cenario = CENARIOS[equipado.cenario] || CENARIOS.dia;
+  if (tela.width && escalaTela) prepararArte();
 }
+function prepararArte() { ARTE.preparar(CENARIOS[equipado.cenario] ? equipado.cenario : "dia", A, escalaTela, L); }
 aplicarVisual();
 
 function ajustar() {
   const proporcao = Math.max(1.4, Math.min(2.3, innerHeight / innerWidth));
   A = L * proporcao;
   escala = Math.min(innerWidth / L, innerHeight / A);
-  const dpr = Math.min(devicePixelRatio || 1, 1.5);
+  const dpr = Math.min(devicePixelRatio || 1, dprMax);
   tela.style.width = L * escala + "px";
   tela.style.height = A * escala + "px";
   tela.width = Math.round(L * escala * dpr);
   tela.height = Math.round(A * escala * dpr);
-  c.setTransform(escala * dpr, 0, 0, escala * dpr, 0, 0);
+  escalaTela = escala * dpr;
+  c.setTransform(escalaTela, 0, 0, escalaTela, 0, 0);
+  prepararArte();
 }
 
 function musicaJogo(on) {
@@ -172,7 +183,6 @@ function reiniciar() {
   bambus = [];
   pontos = 0;
   creditosRodada = 0;
-  distancia = 0;
 }
 
 // ---------- Som ----------
@@ -200,7 +210,7 @@ function novoBambu(x) {
   const margem = 50;
   const topo = Math.max(0, topoDaFaixa());
   const centro = topo + margem + vao / 2 + Math.random() * (JOGO - 2 * margem - vao);
-  bambus.push({ x, cima: centro - vao / 2, baixo: centro + vao / 2, passou: false });
+  bambus.push({ x, cima: centro - vao / 2, baixo: centro + vao / 2, passou: false, v: Math.floor(Math.random() * 3) });
 }
 
 function tocar() {
@@ -236,9 +246,9 @@ function encosta(x, y, w, h) {
 }
 
 function passo(dt) {
-  ave.py = ave.y; for (const b of bambus) b.px = b.x;   // posição anterior, para suavizar o desenho
+  ave.py = ave.y; for (const b of bambus) b.px = b.x; distAnt = distancia;   // posição anterior, para suavizar o desenho
   tempo += dt;
-  if (estado === "inicio") { ave.y = A * .45 + Math.sin(tempo * 3) * 8; return; }
+  if (estado === "inicio") { distancia += 60 * dt; ave.y = A * .45 + Math.sin(tempo * 3) * 8; return; }
   if (estado === "pausa" || estado === "loja" || estado === "ranking" || estado === "config" || estado === "jogadores") return;
 
   ave.v = Math.min(ave.v + GRAVIDADE * dt, 620);
@@ -333,7 +343,7 @@ inputNome.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventD
 if (pedindoNome) inputNome.hidden = false;
 
 function desenharPedirNome() {
-  c.fillStyle = "#0b1026cc"; c.fillRect(0, 0, L, A);
+  c.fillStyle = "#2c1c45d9"; c.fillRect(0, 0, L, A);
   texto("Bem-vindo!", A * .3, 36, "#ffe14d");
   texto("Qual é o seu nome?", A * .3 + 40, 20);
   texto("Ele fica salvo neste aparelho.", A * .3 + 66, 13, "#ffffffdd");
@@ -347,7 +357,7 @@ function desenharPedirNome() {
 }
 
 function desenharJogadores() {
-  c.fillStyle = "#0b1026cc"; c.fillRect(0, 0, L, A);
+  c.fillStyle = "#2c1c45d9"; c.fillRect(0, 0, L, A);
   texto("Jogadores", A * .12, 36, "#ffe14d");
   texto("Toque em um nome para jogar com ele.", A * .12 + 34, 13, "#ffffffdd");
   jogadores.slice(0, 6).forEach((j, i) => {
@@ -363,107 +373,8 @@ function desenharJogadores() {
 }
 
 // ---------- Desenho ----------
+const CONTORNO = { cor: ARTE.K, w: ARTE.LW };   // um só contorno para tudo
 function circulo(x, y, r, cor) { c.fillStyle = cor; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
-
-// Canos em forma de torre de castelo, pré-desenhados uma vez (cache) para manter 60 FPS.
-// Luz vinda da direita (como o sol do cenário), sombra à esquerda. Mesmo tamanho, vão e colisão de antes.
-const CONTORNO = { cor: "#1b2233", w: 2.6 };   // um só contorno para dragão, torres, montanhas, nuvens e chão
-let pedraCache = null, pedraChave = "";
-function mistura(hex, alvo, t) {
-  const a = [1, 3, 5].map(i => parseInt(hex.substr(i, 2), 16)), b = [1, 3, 5].map(i => parseInt(alvo.substr(i, 2), 16));
-  return "#" + a.map((v, i) => Math.round(v + (b[i] - v) * t).toString(16).padStart(2, "0")).join("");
-}
-// Torres pré-desenhadas. Cada peça tem margem (M) para o contorno não ser cortado na borda do desenho.
-const TORRE_M = 3, TORRE_S = 3;
-function flipV(cv) { const o = document.createElement("canvas"); o.width = cv.width; o.height = cv.height; const x = o.getContext("2d"); x.translate(0, o.height); x.scale(1, -1); x.drawImage(cv, 0, 0); return o; }
-const TORRE_GRUPOS = [
-  [[1, 6, 14], [3, 28, 12], [0, 18, 18], [2, 2, 10]],
-  [[0, 24, 12], [2, 10, 16], [3, 32, 10], [1, 20, 14]],
-  [[2, 16, 14], [0, 4, 10], [1, 30, 12], [3, 14, 16], [0, 34, 8]],
-];
-function pedra() {
-  const cen = cenario, pal = cen.montes || ["#9cc7ea", "#5f97c4", "#3f7d5a"];
-  const chave = pal.join();
-  if (pedraCache && pedraChave === chave) return pedraCache;
-  pedraChave = chave;
-  const stone = { claro: mistura("#e6dccb", "#ffffff", .3), meio: mistura(mistura(pal[1], "#d2c6ad", .55), "#ffffff", .05), escuro: mistura(pal[1], "#2a3550", .45) };
-  const DARK = CONTORNO.cor, LW = CONTORNO.w, M = TORRE_M, S = TORRE_S;
-  const mk = (w, h) => { const cv = document.createElement("canvas"); cv.width = Math.ceil((w + 2 * M) * S); cv.height = Math.ceil((h + 2 * M) * S); const x = cv.getContext("2d"); x.scale(S, S); x.translate(M, M); return [cv, x]; };
-  const pedraFaixa = (ctx, w, h) => {   // cor chapada com uma sombra só, do lado oposto à luz
-    ctx.fillStyle = stone.meio; ctx.fillRect(0, 0, w, h);
-    const g = ctx.createLinearGradient(0, 0, w * .6, 0);
-    g.addColorStop(0, stone.escuro); g.addColorStop(1, "rgba(0,0,0,0)");
-    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-  };
-  // corpo: três variações do mesmo bloco, para o padrão não repetir em escada
-  const corpos = TORRE_GRUPOS.map(grupos => {
-    const W = LARGURA_BAMBU, A_ = 40;
-    const [cv, cc] = mk(W, A_);
-    cc.fillStyle = DARK; cc.fillRect(-LW / 2, 0, W + LW, A_);            // contorno dos dois lados, centrado na silhueta
-    cc.save(); cc.translate(LW / 2, 0);
-    pedraFaixa(cc, W - LW, A_);
-    for (const [r, x0, n] of grupos) {
-      const y0 = r * 10;
-      cc.fillStyle = "rgba(255,255,255,.10)"; cc.fillRect(x0, y0, n, 10);
-      cc.fillStyle = "rgba(20,25,35,.14)"; cc.fillRect(x0, y0 + 9, n, 1);
-      cc.fillStyle = "rgba(20,25,35,.14)"; cc.fillRect(x0 + n, y0, 1, 10);
-    }
-    cc.restore();
-    return cv;
-  });
-  // janela de torre
-  const [janela, jc] = mk(14, 22);
-  jc.fillStyle = DARK; jc.fillRect(0, 7, 14, 15); jc.beginPath(); jc.arc(7, 7, 7, Math.PI, 0); jc.fill();
-  jc.fillStyle = "#2b3446"; jc.fillRect(3, 9, 8, 13); jc.beginPath(); jc.arc(7, 9, 4, Math.PI, 0); jc.fill();
-  jc.fillStyle = "#ffd98a40"; jc.fillRect(4, 14, 6, 7);
-  // boca: bloco com 4 ameias de verdade, com vãos vazios entre elas
-  const TL = 68, TA = 24, AM = 10, AMX = [3, 19, 35, 51], AMW = 11;
-  const tampaForma = (ctx, cor, g) => {
-    ctx.fillStyle = cor;
-    ctx.fillRect(-g, AM - g, TL + 2 * g, TA - AM + 2 * g);
-    for (const x of AMX) ctx.fillRect(x - g, -g, AMW + 2 * g, AM + g);
-  };
-  const [tampa, tc] = mk(TL, TA);
-  tampaForma(tc, DARK, LW / 2);
-  tc.fillStyle = stone.meio; tc.fillRect(0, AM, TL, TA - AM);
-  const sob = tc.createLinearGradient(0, AM, 0, AM + 4); sob.addColorStop(0, "rgba(0,0,0,.35)"); sob.addColorStop(1, "rgba(0,0,0,0)");
-  tc.fillStyle = sob; tc.fillRect(0, AM, TL, 4);
-  for (const x of AMX) { tc.fillStyle = stone.meio; tc.fillRect(x, 0, AMW, AM); tc.fillStyle = stone.claro; tc.fillRect(x, 0, AMW, 1); }
-  const tampaInv = flipV(tampa);
-  // base alargada, com contorno por todos os lados
-  const [base, bs] = mk(LARGURA_BAMBU + 16, 14);
-  bs.fillStyle = DARK; bs.fillRect(-LW / 2, -LW / 2, LARGURA_BAMBU + 16 + LW, 14 + LW / 2);
-  pedraFaixa(bs, LARGURA_BAMBU + 16, 14);
-  // sombra projetada, abaixo (ou acima, espelhada) da boca
-  const [sombra, so] = mk(LARGURA_BAMBU, 10);
-  const gs = so.createLinearGradient(0, 0, 0, 10); gs.addColorStop(0, "rgba(0,0,0,.42)"); gs.addColorStop(1, "rgba(0,0,0,0)");
-  so.fillStyle = gs; so.fillRect(0, 0, LARGURA_BAMBU, 10);
-  const sombraInv = flipV(sombra);
-  pedraCache = { corpos, janela, tampa, tampaInv, sombra, sombraInv, base, CORPO_A: 40 };
-  return pedraCache;
-}
-
-function bambu(x, y, h, pontaEmBaixo) {
-  if (h <= 0) return;
-  const P = pedra(), W = LARGURA_BAMBU, M = TORRE_M;
-  for (let yy = y; yy < y + h; yy += P.CORPO_A) {
-    const hh = Math.min(P.CORPO_A, y + h - yy);
-    const v = P.corpos[(Math.floor(yy / P.CORPO_A) * 5 + 2) % P.corpos.length];
-    c.drawImage(v, 0, M * TORRE_S, v.width, hh * TORRE_S, x - M, yy, W + 2 * M, hh + (hh === P.CORPO_A ? 0.6 : 0));   // sobreposição: sem linhas entre blocos
-  }
-  if (h > 110) c.drawImage(P.janela, x + (W - 14) / 2, y + h / 2 - 11, 14, 22);   // uma janela por torre
-  const boca = pontaEmBaixo ? y + h - 24 : y;
-  c.drawImage(pontaEmBaixo ? P.tampaInv : P.tampa, x - 5 - M, boca - M, W + 10 + 2 * M, 24 + 2 * M);
-  if (pontaEmBaixo) c.drawImage(P.sombraInv, x - M, boca - 10 - M, W + 2 * M, 10 + 2 * M);
-  else c.drawImage(P.sombra, x - M, boca + 24 - M, W + 2 * M, 10 + 2 * M);
-  if (!pontaEmBaixo) {
-    const sol = A - CHAO;   // a torre de baixo nasce do chão
-    c.fillStyle = "rgba(0,0,0,.22)"; c.beginPath(); c.ellipse(x + W / 2, sol + 2, W / 2 + 12, 4, 0, 0, 7); c.fill();
-    c.drawImage(P.base, x - 8 - M, sol - 12 - M, W + 16 + 2 * M, 14 + 2 * M);
-    c.fillStyle = cenario.chaoTopo || "#6fbf3a";
-    for (let i = -6; i <= W + 6; i += 9) c.fillRect(x + i, sol - 16 + (i % 2 ? 0 : 2), 2, 5);
-  }
-}
 
 function medalha() {
   const m = pontos >= 40 ? ["#dff6ff", "Platina"] : pontos >= 30 ? ["#ffd23f", "Ouro"]
@@ -478,17 +389,22 @@ function texto(t, y, tam, cor = "#fff", x = L / 2, alinhar = "center", contorno 
   c.textAlign = alinhar;
   if (contorno) {
     c.lineWidth = tam / 7; c.lineJoin = "round";
-    c.strokeStyle = "#0b1026";
+    c.strokeStyle = ARTE.K;
     c.strokeText(t, x, y);
   }
   c.fillStyle = cor;
   c.fillText(t, x, y);
 }
 
-function botao(txt, x, y, w, h, acao, cor = "#ffe14d") {
-  c.fillStyle = cor; c.fillRect(x, y, w, h);
-  c.strokeStyle = "#0b1026"; c.lineWidth = 3; c.strokeRect(x, y, w, h);
-  texto(txt, y + h * .68, 18, "#0b1026", x + w / 2, "center", false);
+function caixa(x, y, w, h, cor) {
+  const r = Math.min(10, h / 3);
+  c.beginPath(); c.roundRect(x, y, w, h, r); c.fillStyle = cor; c.fill();
+  c.save(); c.clip(); c.fillStyle = ARTE.K + "26"; c.fillRect(x, y + h - 5, w, 5); c.restore();
+  c.beginPath(); c.roundRect(x, y, w, h, r); c.strokeStyle = ARTE.K; c.lineWidth = 2.4; c.stroke();
+}
+function botao(txt, x, y, w, h, acao, cor = "#ffe14d", tam = 18) {
+  caixa(x, y, w, h, cor);
+  texto(txt, y + h / 2 + tam * .33, tam, ARTE.K, x + w / 2, "center", false);
   botoes.push({ x, y, w, h, acao });
 }
 
@@ -504,169 +420,60 @@ function anguloVisual() {
   return angVis;
 }
 
-// Estado visual das asas (só desenho; a física não muda)
-let asaFase = 0, asaTempoAnt = -1, batidaVis = 0;
-function atualizarAsas() {
+// Batida das asas (só desenho; a física não muda). A fase é acumulada e tudo é suavizado: nenhum salto entre quadros.
+let asaFase = 0, asaTempoAnt = -1, batidaVis = 0, caiVis = 0;
+function movimento() {
   const agora = performance.now();
   const dt = asaTempoAnt < 0 ? 0 : Math.min(.05, (agora - asaTempoAnt) / 1000);
   asaTempoAnt = agora;
-  const alvo = Math.max(0, 1 - (tempo - ultimoToque) / .6);
-  batidaVis += (alvo - batidaVis) * (1 - Math.exp(-dt / .03));
-  asaFase += (14 + 6 * batidaVis) * dt;
-  return [batidaVis, asaFase];
+  const fim = estado === "fim", voando = estado === "voando";
+  const alvo = voando ? Math.max(0, 1 - (tempo - ultimoToque) / .6) : estado === "inicio" ? .35 : 0;
+  batidaVis += (alvo - batidaVis) * (1 - Math.exp(-dt / .05));
+  caiVis += ((voando || fim ? Math.max(-.6, Math.min(1, ave.v / 520)) : 0) - caiVis) * (1 - Math.exp(-dt / .1));
+  if (voando || estado === "inicio") asaFase += (9 + 9 * batidaVis) * dt;
+  const amp = .34 + .42 * batidaVis, base = .38 + .3 * Math.max(0, caiVis);
+  const onda = f => base + amp * Math.sin(f), curva = f => -amp * Math.cos(f);
+  return { s: onda(asaFase), at: curva(asaFase), s2: onda(asaFase - .3), at2: curva(asaFase - .3), tempo, fim, cai: caiVis };
 }
 
-function desenharDragao() {
-  const d = dragao;
-  if (d.df && window.DF && DF.sprites && DF.sprites.hero) {
-    const estadoAsa = estado === "fim" ? "dead" : tempo - ultimoToque < .3 ? "flap" : "fly";
-    c.save();
-    c.translate(ave.x, ave.y);
-    c.scale(1.3, 1.3);
-    DF.sprites.hero(c, 0, 0, anguloVisual(), tempo, estadoAsa);
-    c.restore();
-    return;
-  }
-  c.save();
-  c.translate(ave.x, ave.y);
-  c.rotate(anguloVisual());
-  const LIN = cenario.bambuLinha || "#0b1026";   // mesmo contorno dos canos
-  const acabar = () => { c.strokeStyle = CONTORNO.cor; c.lineWidth = CONTORNO.w; c.lineJoin = "round"; c.stroke(); };
-  const forma = (cor, pontos_) => { c.fillStyle = cor; c.beginPath(); pontos_.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); c.fill(); acabar(); };
-  const circulo = (x, y, r, cor) => { c.fillStyle = cor; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); if (r > 4) { c.beginPath(); c.arc(x, y, r, 0, 7); acabar(); } };
-  // batida: a fase é acumulada (sem saltos), a força sobe em ~60 ms a cada toque e se desfaz; as duas asas batem juntas
-  const [bat, fase] = atualizarAsas();
-  const planando = Math.max(0, Math.min(1, ave.v / 620));
-  const amp = 6 + 8 * bat;
-  const fim = estado === "fim";
-  const asaBase = fim ? 2 : Math.sin(fase) * amp - 4 * planando;                  // base da asa
-  const asaPonta = fim ? 2 : Math.sin(fase - .4) * amp - 4 * planando;            // a ponta atrasa um pouco
-  const asaAtras = fim ? 2 : Math.sin(fase - .15) * amp - 4 * planando;           // a de trás segue com um atraso pequeno
-  forma(d.asaT, [[-2, -6], [-20, -18 + asaAtras], [-13, -8 + asaAtras / 2], [-18, -3 + asaAtras / 2], [-6, 0]]);  // asa de trás
-  const caudaPath = () => { c.beginPath(); c.moveTo(-8, 6); c.quadraticCurveTo(-22, 14 + Math.sin(tempo * 7) * 2, -25, 2 + Math.sin(tempo * 7 + 1) * 1.5); };
-  c.lineCap = "round"; caudaPath(); c.strokeStyle = CONTORNO.cor; c.lineWidth = 6 + CONTORNO.w; c.stroke();
-  caudaPath(); c.strokeStyle = d.cauda; c.lineWidth = 6; c.stroke();                   // rabo
-  forma(d.chifre, [[-28, 5], [-25, -6], [-21, 4]]);
-  circulo(-2, 3, 12, d.corpo);                                   // corpo
-  circulo(-6, -2, 3.2, "#ffffff55");                            // brilho liso
-  circulo(0, 7, 7, d.barriga);                                   // barriga
-  forma(d.chifre, [[3, -14], [2, -23], [9, -15]]);               // chifres
-  forma(d.chifre, [[10, -15], [14, -23], [16, -12]]);
-  circulo(9, -5, 11, d.corpo);                                   // cabeça
-  circulo(17, -1, 6.5, d.corpo);                                 // focinho
-  circulo(20, -3, 1.3, "#3d1a63");                               // narina
-  circulo(9, -8, 4.5, "#fff"); circulo(10.5, -8, 2.6, "#111"); circulo(11.3, -9, .9, "#fff");
-  forma(d.asaF, [[-4, 0], [-19, -10 + asaPonta], [-12, 1 + asaBase / 2], [-13, 7 + asaBase / 3], [1, 5]]);     // asa da frente
-  c.restore();
-}
-
-function desenharMundo() {
-  const cen = cenario;
-  const k = (A - CHAO) / 208;                       // escala uniforme: nada fica esticado
-  const sw = Math.ceil(L / k) + 1, sh = Math.ceil(A / k) + 1;
-  if (!mini) { mini = document.createElement("canvas"); miniCtx = mini.getContext("2d"); }
-  if (mini.width !== sw || mini.height !== sh) { mini.width = sw; mini.height = sh; }
-  miniCtx.imageSmoothingEnabled = false;
-  miniCtx.clearRect(0, 0, sw, sh);
-  DF.world.draw(miniCtx, sw, distancia / k, tempo, cen.mundo);
-  DF.world.ground(miniCtx, sw, distancia / k, tempo, cen.mundo);
-  c.imageSmoothingEnabled = false;
-  c.drawImage(mini, 0, 0, sw, sh, 0, 0, sw * k, sh * k);
-}
-
-// Relevo periódico (encaixa sem costura ao repetir a cada L px)
-function altRelevo(x, k) {
-  const t = 2 * Math.PI * x / L;
-  return 0.5 + 0.28 * Math.sin(t * k) + 0.14 * Math.sin(t * (2 * k + 1) + 1.3) + 0.06 * Math.sin(t * 5 * k + 2.2);
-}
-
-// Montanhas em três camadas com paralaxe; luz pela direita (igual às torres)
-function desenharMontanhas(cen) {
-  const pal = cen.montes || ["#9cc7ea", "#5f97c4", "#3f7d5a"];
-  const camadas = [
-    { cor: pal[0], k: 1, base: .66, alt: .30, vel: .10, sombra: .10 },
-    { cor: pal[1], k: 2, base: .74, alt: .20, vel: .28, sombra: .14 },
-    { cor: pal[2], k: 3, base: .84, alt: .10, vel: .60, sombra: .18 },
-  ];
-  for (const m of camadas) {
-    const off = (distancia * m.vel) % L, yb = A * m.base, ha = A * m.alt;
-    c.beginPath(); c.moveTo(-4, A);
-    for (let x = -4; x <= L + 4; x += 4) {
-      const xs = ((x + off) % L + L) % L;
-      c.lineTo(x, yb - ha * altRelevo(xs, m.k));
-    }
-    c.lineTo(L + 4, A); c.closePath();
-    c.fillStyle = m.cor; c.fill();
-    c.strokeStyle = CONTORNO.cor; c.lineWidth = CONTORNO.w; c.lineJoin = "round"; c.stroke();
-    const g = c.createLinearGradient(0, 0, L, 0);
-    g.addColorStop(0, "rgba(0,0,0," + m.sombra + ")"); g.addColorStop(1, "rgba(255,255,255," + m.sombra + ")");
-    c.fillStyle = g; c.fill();
-  }
-  const n = c.createLinearGradient(0, A * .5, 0, A * .8);
-  n.addColorStop(0, "rgba(255,255,255,0)"); n.addColorStop(.7, "rgba(255,255,255,.28)"); n.addColorStop(1, "rgba(255,255,255,0)");
-  c.fillStyle = n; c.fillRect(0, A * .5, L, A * .3);
+function desenharPersonagem() {
+  ARTE.personagem(c, DRAGOES[equipado.dragao] ? equipado.dragao : "roxo", dragao, ave.x, ave.y, anguloVisual(), movimento());
 }
 
 function cena() {
-  const cen = cenario;
-  const ceu = c.createLinearGradient(0, 0, 0, A);
-  ceu.addColorStop(0, cen.ceuA); ceu.addColorStop(1, cen.ceuB);
-  c.fillStyle = ceu; c.fillRect(0, 0, L, A);
-  if (cen.estrelas) for (const s of estrelas) circulo(s.x, s.y * A * .6, s.r, "#ffffffcc");
-  for (const [x, y] of [[60, .16], [250, .28], [150, .08]]) {
-    // contorno primeiro (por baixo), depois o preenchimento: sem linhas internas entre as bolhas
-    const bolhas = [[x, A * y, 20], [x + 22, A * y - 10, 26], [x + 48, A * y, 19]];
-    c.beginPath(); for (const [bx, by, br] of bolhas) { c.moveTo(bx + br, by); c.arc(bx, by, br, 0, 7); }
-    c.strokeStyle = CONTORNO.cor; c.lineWidth = CONTORNO.w * 1.6; c.lineJoin = "round"; c.stroke();
-    c.beginPath(); for (const [bx, by, br] of bolhas) { c.moveTo(bx + br, by); c.arc(bx, by, br, 0, 7); }
-    c.fillStyle = "#ffffff"; c.fill(); c.fillStyle = cen.nuvem; c.fill();   // base opaca esconde as linhas internas
-  }
-  desenharMontanhas(cen);
-  // moitas de grama: contorno por baixo e preenchimento depois, sem linhas internas
-  const moitas = []; for (let x = 0; x <= L; x += 40) moitas.push([x, 46 + (x % 120) / 6]);
-  c.beginPath(); for (const [x, r] of moitas) { c.moveTo(x + r, A - CHAO); c.arc(x, A - CHAO, r, Math.PI, 0); }
-  c.strokeStyle = CONTORNO.cor; c.lineWidth = CONTORNO.w * 2; c.stroke();
-  c.beginPath(); for (const [x, r] of moitas) { c.moveTo(x + r, A - CHAO); c.arc(x, A - CHAO, r, Math.PI, 0); }
-  c.fillStyle = cen.grama; c.fill();
-  c.fillStyle = cen.chao; c.fillRect(0, A - CHAO, L, CHAO);
-  c.fillStyle = cen.chaoTopo; c.fillRect(0, A - CHAO, L, 8);
-  c.strokeStyle = CONTORNO.cor; c.lineWidth = CONTORNO.w; c.beginPath(); c.moveTo(0, A - CHAO); c.lineTo(L, A - CHAO); c.stroke();
-  const desloca = estado === "fim" || estado === "pausa" || estado === "loja" || estado === "ranking" || estado === "jogadores" ? 0 : (tempo * 140) % 24;
-  for (let x = -desloca; x < L; x += 24) c.fillRect(x, A - CHAO + 8, 4, 10);
-  for (const b of bambus) {
-    bambu(b.x, 0, b.cima, true);
-    bambu(b.x, b.baixo, A - CHAO - b.baixo, false);
-  }
-  c.fillStyle = cenario.ceuB + "1f"; c.fillRect(0, 0, L, A);   // névoa leve da cor do céu, junta tudo na mesma luz
-  desenharDragao();
+  ARTE.fundo(c, distancia, tempo, L);
+  ARTE.obstaculos(c, bambus, L);
+  ARTE.frente(c, distancia, tempo, L);
+  desenharPersonagem();
 }
 
 function desenharLoja() {
-  c.fillStyle = "#0b1026cc"; c.fillRect(0, 0, L, A);
+  c.fillStyle = "#2c1c45d9"; c.fillRect(0, 0, L, A);
   texto("Loja", A * .12, 40, "#ffe14d");
-  texto("Créditos: " + creditos + "  ·  cada cano dá " + CREDITOS_POR_CANO, A * .12 + 30, 16);
+  texto("Créditos: " + creditos + "  ·  cada torre vale " + CREDITOS_POR_CANO, A * .12 + 30, 16);
   const largura = 150;
-  botao("Dragão", L / 2 - largura - 8, A * .2, largura, 36, () => { abaLoja = "dragao"; }, abaLoja === "dragao" ? "#ffe14d" : "#ffffffdd");
+  botao("Personagem", L / 2 - largura - 8, A * .2, largura, 36, () => { abaLoja = "dragao"; }, abaLoja === "dragao" ? "#ffe14d" : "#ffffffdd");
   botao("Cenário", L / 2 + 8, A * .2, largura, 36, () => { abaLoja = "cenario"; }, abaLoja === "cenario" ? "#ffe14d" : "#ffffffdd");
 
   const tipo = abaLoja;
-  const itens = tipo === "dragao" ? DRAGOES : CENARIOS;
-  let y = A * .28;
-  for (const id of Object.keys(itens)) {
-    const it = itens[id];
-    c.fillStyle = "#ffffffee"; c.fillRect(30, y, 300, 50);
-    texto(it.nome, y + 31, 17, "#1b1238", 46, "left", false);
-    const dono = possui(tipo, id), usando = equipado[tipo] === id;
+  const itens = tipo === "dragao" ? DRAGOES : CENARIOS, ids = Object.keys(itens);
+  const y0 = A * .2 + 46, col = A < 640 ? 3 : 2, lin = Math.ceil(ids.length / col), larg = col === 3 ? 108 : 158, alt = Math.min(118, (A - 80 - y0) / lin - 8);
+  const mov = { s: .75 + .2 * Math.sin(tempo * 5), at: -.2 * Math.cos(tempo * 5), s2: .75 + .2 * Math.sin(tempo * 5 - .3), at2: -.2 * Math.cos(tempo * 5 - .3), tempo, fim: false, cai: 0 };
+  ids.forEach((id, i) => {
+    const it = itens[id], x = (L - col * larg - (col - 1) * 9) / 2 + (i % col) * (larg + 9), y = y0 + Math.floor(i / col) * (alt + 8);
+    const dono = possui(tipo, id), usando = equipado[tipo] === id, hb = 26, vis = alt - hb - 26;
+    caixa(x, y, larg, alt, usando ? "#fff3c4" : "#ffffff");
+    if (tipo === "dragao") ARTE.personagem(c, id, it, x + larg / 2, y + 5 + vis / 2, 0, mov, Math.min(1, vis / 54));
+    else { const m = ARTE.miniCena(id), h = vis - 1, w = Math.min(larg - 12, h * 130 / 60); c.drawImage(m.cv, x + (larg - w) / 2, y + 6, w, h); }
+    texto(it.nome, y + alt - hb - 9, col === 3 ? 11 : 13, ARTE.K, x + larg / 2, "center", false);
     const rotulo = usando ? "Equipado" : dono ? "Usar" : "Comprar " + it.preco;
-    const cor = usando ? "#c9d1db" : dono ? "#b5e655" : creditos >= it.preco ? "#ffe14d" : "#f0a0a0";
-    botao(rotulo, 196, y + 10, 118, 30, () => comprar(tipo, id), cor);
-    y += 56;
-  }
+    botao(rotulo, x + 8, y + alt - hb - 3, larg - 16, hb - 3, () => comprar(tipo, id), usando ? "#c9d1db" : dono ? "#a9ea6a" : creditos >= it.preco ? "#ffe14d" : "#f4b0a8", col === 3 ? 12 : 14);
+  });
   botao("Voltar", (L - 160) / 2, A - 70, 160, 44, () => { estado = voltarA; }, "#ffb4a2");
 }
 
 function desenharRanking() {
-  c.fillStyle = "#0b1026cc"; c.fillRect(0, 0, L, A);
+  c.fillStyle = "#2c1c45d9"; c.fillRect(0, 0, L, A);
   texto("Ranking", A * .12, 40, "#ffe14d");
   texto("Jogador: " + nome, A * .12 + 30, 16);
   if (!ranking.length) texto("Jogue para entrar no ranking", A * .45, 18);
@@ -697,7 +504,7 @@ function desenhar() {
   if (estado === "inicio") {
     texto("DragonFly", A * .25, 46, "#ffe14d");
     texto("Toque para voar", A * .6, 22);
-    texto("versão " + VERSAO_JOGO, A * .6 + 26, 12, "#ffffff");
+    texto("versão " + VERSAO_JOGO, A - 14, 12, "#ffffff");
     if (recorde) texto("Recorde: " + recorde, A * .6 + 34, 17);
     texto("Créditos: " + creditos, A * .6 + 62, 17, "#ffe14d");
     botao("Loja", L / 2 - 164, A * .6 + 80, 156, 44, abrirLoja);
@@ -764,7 +571,7 @@ function alternarEfeitos() {
   DF.audio.setSfxOn(efeitosOn);
 }
 function desenharConfig() {
-  c.fillStyle = "#0b1026cc"; c.fillRect(0, 0, L, A);
+  c.fillStyle = "#2c1c45d9"; c.fillRect(0, 0, L, A);
   texto("Configurações", A * .22, 36, "#ffe14d");
   botao("Música: " + (musicaOn ? "sim" : "não"), (L - 220) / 2, A * .36, 220, 46, alternarMusica, musicaOn ? "#ffe14d" : "#ffffffdd");
   texto("música de fundo do voo", A * .36 + 62, 13, "#ffffffdd");
@@ -795,8 +602,8 @@ if (window.claude?.hot?.ready) window.claude.hot.ready(retomar); else retomar(wi
 
 const PASSO = 1 / 120;
 let antes = performance.now(), sobra = 0;
-let ultimoDesenho = 0;
-const VERSAO_JOGO = 'v13';
+let ultimoDesenho = 0, ultimoQuadro = 0, somaQ = 0, nQ = 0;
+const VERSAO_JOGO = 'v14';
 const INTERVALO_DESENHO = 0;   // sem limite: desenha a cada quadro da tela (60 ou mais); a física segue no passo fixo
 function quadro(agora) {
   sobra += Math.min(.1, (agora - antes) / 1000);
@@ -810,11 +617,16 @@ function quadro(agora) {
     // desenho suavizado: posição entre o passo anterior e o atual (só na tela, a física não muda)
     const a = Math.max(0, Math.min(1, sobra / PASSO));
     const yReal = ave.y; ave.y = (ave.py ?? ave.y) + (yReal - (ave.py ?? yReal)) * a;
+    const dReal = distancia; distancia = distAnt + (dReal - distAnt) * a;
     const xs = bambus.map(b => b.x);
     for (const b of bambus) { const p0 = b.px ?? b.x; b.x = p0 + (b.x - p0) * a; }
     desenhar();
-    ave.y = yReal; bambus.forEach((b, i) => b.x = xs[i]);
+    ave.y = yReal; distancia = dReal; bambus.forEach((b, i) => b.x = xs[i]);
     ultimoDesenho = agora; diagDesenhos.push(agora); diagDesenhos = diagDesenhos.filter(t => agora - t < 1000); diagDesenhosPs = diagDesenhos.length; diagQuadroMax = Math.max(diagQuadroMax * .95, performance.now() - t1); }
+  // aparelho que não mantém a fluidez: baixa a nitidez uma vez, fora da partida
+  if (estado === "voando" && agora - ultimoQuadro < 200) { somaQ += agora - ultimoQuadro; nQ++; }
+  ultimoQuadro = agora;
+  if (estado === "fim" && nQ > 240) { if (somaQ / nQ > 21 && dprMax > 1.5) { dprMax = 1.5; ajustar(); } somaQ = nQ = 0; }
   if (window.recarregarSeOcioso && estado !== "voando") { window.recarregarSeOcioso = false; location.reload(); }
   requestAnimationFrame(quadro);
 }
