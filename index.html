@@ -242,20 +242,48 @@ inputNome.addEventListener("change", () => {
 // ---------- Desenho ----------
 function circulo(x, y, r, cor) { c.fillStyle = cor; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
 
+// Canos em forma de torre de castelo: pedra discreta, ameias na ponta que aponta para o vão.
+// As partes são pré-desenhadas uma vez (cache), para manter 60 FPS. Mesmo tamanho e mesma colisão de antes.
+let pedraCache = null;
+function pedra() {
+  if (pedraCache) return pedraCache;
+  const S = 3, W = LARGURA_BAMBU, TAMPA_L = W + 10, TAMPA_A = 24, CORPO_A = 40;
+  const DARK = "#1b2233", ESC = 1.5;
+  const mk = (w, h) => { const cv = document.createElement("canvas"); cv.width = Math.ceil(w * S); cv.height = Math.ceil(h * S); const x = cv.getContext("2d"); x.scale(S, S); return [cv, x]; };
+  const grad = (ctx, w) => { const g = ctx.createLinearGradient(0, 0, w, 0); g.addColorStop(0, "#c3ccd6"); g.addColorStop(.5, "#8e99a6"); g.addColorStop(1, "#5d6876"); return g; };
+  // corpo: um trecho de 40 de altura, repetido ao longo do cano
+  const [corpo, cc] = mk(W, CORPO_A);
+  cc.fillStyle = DARK; cc.fillRect(0, 0, W, CORPO_A);
+  cc.fillStyle = grad(cc, W); cc.fillRect(ESC, 0, W - 2 * ESC, CORPO_A);
+  cc.fillStyle = "#1b223324"; for (let y = 10; y < CORPO_A; y += 10) cc.fillRect(ESC, y, W - 2 * ESC, 1);   // juntas de pedra, bem discretas
+  cc.fillStyle = DARK; cc.fillRect(W / 2 - 5, 12, 10, 16); cc.beginPath(); cc.arc(W / 2, 12, 5, Math.PI, 0); cc.fill();   // janela
+  // boca (tampa): bloco com ameias; as ameias ficam do lado do vão
+  const [tampa, tc] = mk(TAMPA_L, TAMPA_A);
+  const gt = grad(tc, TAMPA_L);
+  const forma = (ctx, cor, g) => {
+    ctx.fillStyle = cor;
+    ctx.fillRect(-g, 7 - g, TAMPA_L + 2 * g, 17 + 2 * g);
+    for (let i = 0; i < 4; i++) ctx.fillRect(5 + i * 16 - g, -g, 10 + 2 * g, 7 + g);
+  };
+  forma(tc, DARK, ESC);
+  tc.fillStyle = gt; tc.fillRect(0, 7, TAMPA_L, 17);
+  for (let i = 0; i < 4; i++) tc.fillRect(5 + i * 16, 0, 10, 7);
+  const [tampaInv, ti] = mk(TAMPA_L, TAMPA_A);
+  ti.translate(0, TAMPA_A); ti.scale(1, -1);
+  ti.drawImage(tampa, 0, 0, TAMPA_L, TAMPA_A);
+  pedraCache = { corpo, tampa, tampaInv, CORPO_A };
+  return pedraCache;
+}
+
 function bambu(x, y, h, pontaEmBaixo) {
   if (h <= 0) return;
-  const W = LARGURA_BAMBU;
-  const g = c.createLinearGradient(x, 0, x + W, 0);
-  g.addColorStop(0, cenario.bambuA); g.addColorStop(.35, cenario.bambuB); g.addColorStop(1, cenario.bambuC);
-  c.fillStyle = g; c.fillRect(x, y, W, h);
-  c.fillStyle = "#ffffff44"; c.fillRect(x + 9, y, 3, h);                          // brilho liso
-  c.strokeStyle = cenario.bambuLinha; c.lineWidth = 3; c.strokeRect(x, y, W, h);
+  const P = pedra(), W = LARGURA_BAMBU;
+  for (let yy = y; yy < y + h; yy += P.CORPO_A) {
+    const hh = Math.min(P.CORPO_A, y + h - yy);
+    c.drawImage(P.corpo, 0, 0, P.corpo.width, hh * 3, x, yy, W, hh);
+  }
   const boca = pontaEmBaixo ? y + h - 24 : y;
-  const gb = c.createLinearGradient(x - 5, 0, x + W + 5, 0);
-  gb.addColorStop(0, cenario.bambuA); gb.addColorStop(.35, cenario.bambuB); gb.addColorStop(1, cenario.bambuC);
-  c.fillStyle = gb; c.fillRect(x - 5, boca, W + 10, 24);
-  c.fillStyle = "#ffffff66"; c.fillRect(x - 1, boca + 4, 4, 16);
-  c.strokeRect(x - 5, boca, W + 10, 24);
+  c.drawImage(pontaEmBaixo ? P.tampaInv : P.tampa, x - 5, boca, W + 10, 24);
 }
 
 function medalha() {
@@ -527,7 +555,7 @@ if (window.claude?.hot?.ready) window.claude.hot.ready(retomar); else retomar(wi
 const PASSO = 1 / 120;
 let antes = performance.now(), sobra = 0;
 let ultimoDesenho = 0;
-const VERSAO_JOGO = 'v7';
+const VERSAO_JOGO = 'v8';
 const INTERVALO_DESENHO = 0;   // sem limite: desenha a cada quadro da tela (60 ou mais); a física segue no passo fixo
 function quadro(agora) {
   sobra += Math.min(.1, (agora - antes) / 1000);
