@@ -15,13 +15,17 @@
 <style>
   html, body { margin:0; padding:0; height:100%; overflow:hidden; background:#6fc3e8; }
   body { touch-action:none; user-select:none; -webkit-user-select:none; -webkit-tap-highlight-color:transparent; font-family:system-ui,sans-serif; }
-  #jogo { display:block; margin:0 auto; }
+  #jogo { display:block; position:absolute; top:0; left:0; right:0; margin:0 auto; }
+  /* no iPhone, a cor desta faixa fina orienta o tom que o sistema põe atrás do relógio */
+  #topo { position:fixed; top:0; left:0; right:0; height:8px; }
+  #medida { position:fixed; visibility:hidden; width:0; height:0; padding-top:env(safe-area-inset-top); }
   #som { position:fixed; right:calc(12px + env(safe-area-inset-right)); top:calc(12px + env(safe-area-inset-top));
          width:44px; height:44px; padding:0; display:flex; align-items:center; justify-content:center; border:0; background:none; }
 </style>
 </head>
 <body>
 <canvas id="jogo" aria-label="Jogo DragonFly: toque na tela ou aperte espaço para voar"></canvas>
+<div id="topo" hidden></div><div id="medida"></div>
 <button id="som" type="button" aria-label="Configurações" title="Configurações"><svg viewBox="-1 -1 26 26" width="38" height="38" fill="#fff" stroke="#2c1c45" stroke-width="1.6" stroke-linejoin="round" fill-rule="evenodd" aria-hidden="true"><path d="M19.13,10.03L22.41,10.00L22.41,14.00L19.13,13.97L18.44,15.65L20.78,17.94L17.94,20.78L15.65,18.44L13.97,19.13L14.00,22.41L10.00,22.41L10.03,19.13L8.35,18.44L6.06,20.78L3.22,17.94L5.56,15.65L4.87,13.97L1.59,14.00L1.59,10.00L4.87,10.03L5.56,8.35L3.22,6.06L6.06,3.22L8.35,5.56L10.03,4.87L10.00,1.59L14.00,1.59L13.97,4.87L15.65,5.56L17.94,3.22L20.78,6.06L18.44,8.35ZM15.4,12A3.4,3.4 0 1 0 8.6,12A3.4,3.4 0 1 0 15.4,12Z"/></svg></button>
 <input id="nome" type="text" maxlength="12" autocomplete="off" aria-label="Seu nome no ranking" hidden style="position:fixed;left:50%;bottom:16px;transform:translateX(-50%);width:200px;height:40px;font-size:16px;text-align:center;border-radius:10px;border:2px solid #2c1c45;z-index:5">
 <script src="js/fx.js"></script>
@@ -154,22 +158,43 @@ function aplicarVisual() {
   cenario = CENARIOS[equipado.cenario] || CENARIOS.dia;
   if (tela.width && escalaTela) prepararArte();
 }
-function prepararArte() { ARTE.preparar(CENARIOS[equipado.cenario] ? equipado.cenario : "dia", A, escalaTela, L); }
+function prepararArte() { ARTE.preparar(CENARIOS[equipado.cenario] ? equipado.cenario : "dia", A, escalaTela, L, EXTRA);
+  const cor = ARTE.cores();
+  document.documentElement.style.background = document.body.style.background = cor.terra;
+  document.querySelector('meta[name="theme-color"]').content = cor.ceu;
+}
 aplicarVisual();
 
+// No app instalado do iPhone, a altura informada pode vir menor que a tela (falha conhecida do iOS) e sobra uma faixa embaixo.
+// O jogo desce metade dessa faixa e o chão é pintado até o fim; a página atrás tem a cor da terra, para nunca aparecer azul.
+let EXTRA = 0, TOPO = 0, medidas = "";
+const instalado = () => navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
+const chaveMedidas = () => [innerWidth, innerHeight, screen.height].join();
 function ajustar() {
-  const proporcao = Math.max(1.4, Math.min(2.3, innerHeight / innerWidth));
+  medidas = chaveMedidas();
+  const falta = Math.max(screen.width, screen.height) - innerHeight;
+  const sobraPx = instalado() && innerHeight > innerWidth && falta > 20 && falta < 140 ? falta : 0;
+  const alturaUtil = innerHeight + sobraPx / 2;
+  const proporcao = Math.max(1.4, Math.min(2.3, alturaUtil / innerWidth));
   A = L * proporcao;
-  escala = Math.min(innerWidth / L, innerHeight / A);
+  escala = Math.min(innerWidth / L, alturaUtil / A);
+  EXTRA = sobraPx / 2 / escala;
+  TOPO = document.getElementById("medida").offsetHeight / escala;
   const dpr = Math.min(devicePixelRatio || 1, dprMax);
   tela.style.width = L * escala + "px";
-  tela.style.height = A * escala + "px";
+  tela.style.height = (A + EXTRA) * escala + "px";
+  document.documentElement.style.height = document.body.style.height = sobraPx ? innerHeight + sobraPx + "px" : "";
   tela.width = Math.round(L * escala * dpr);
-  tela.height = Math.round(A * escala * dpr);
+  tela.height = Math.round((A + EXTRA) * escala * dpr);
   escalaTela = escala * dpr;
   c.setTransform(escalaTela, 0, 0, escalaTela, 0, 0);
+  botaoSom.style.top = (yPlacar() - 19) * escala - 22 + "px";   // engrenagem alinhada com o placar
+  document.getElementById("topo").hidden = !TOPO;
   prepararArte();
 }
+// placar e títulos ficam abaixo do relógio do aparelho
+function yPlacar() { return TOPO ? TOPO + 78 : 90; }
+function yTitulo() { return TOPO ? Math.max(A * .12, TOPO + 74) : A * .12; }
 
 function musicaJogo(on) {
   if (!window.DF || !DF.audio) return;
@@ -343,7 +368,7 @@ inputNome.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventD
 if (pedindoNome) inputNome.hidden = false;
 
 function desenharPedirNome() {
-  c.fillStyle = "#2c1c45d9"; c.fillRect(0, 0, L, A);
+  c.fillStyle = "#2c1c45d9"; c.fillRect(0, 0, L, A + EXTRA);
   texto("Bem-vindo!", A * .3, 36, "#ffe14d");
   texto("Qual é o seu nome?", A * .3 + 40, 20);
   texto("Ele fica salvo neste aparelho.", A * .3 + 66, 13, "#ffffffdd");
@@ -357,15 +382,15 @@ function desenharPedirNome() {
 }
 
 function desenharJogadores() {
-  c.fillStyle = "#2c1c45d9"; c.fillRect(0, 0, L, A);
-  texto("Jogadores", A * .12, 36, "#ffe14d");
-  texto("Toque em um nome para jogar com ele.", A * .12 + 34, 13, "#ffffffdd");
+  c.fillStyle = "#2c1c45d9"; c.fillRect(0, 0, L, A + EXTRA);
+  texto("Jogadores", yTitulo(), 36, "#ffe14d");
+  texto("Toque em um nome para jogar com ele.", yTitulo() + 34, 13, "#ffffffdd");
   jogadores.slice(0, 6).forEach((j, i) => {
     const atual = j.id === jogadorId;
-    botao((atual ? "• " : "") + j.nome, (L - 220) / 2, A * .2 + i * 44, 220, 36,
+    botao((atual ? "• " : "") + j.nome, (L - 220) / 2, (yTitulo() + A * .08) + i * 44, 220, 36,
       () => { selecionarJogador(j); fecharJogadores(); }, atual ? "#ffe14d" : "#ffffffdd");
   });
-  const y = A * .2 + Math.min(jogadores.length, 6) * 44 + 12;
+  const y = (yTitulo() + A * .08) + Math.min(jogadores.length, 6) * 44 + 12;
   botao("Novo ou outro nome", (L - 220) / 2, y, 220, 40, () => { modoNome = "novo"; avisoNome = ""; abrirCaixaNome(""); }, "#ffffffdd");
   botao("Renomear este jogador", (L - 220) / 2, y + 50, 220, 40, () => { modoNome = "renomear"; avisoNome = ""; abrirCaixaNome(nome); }, "#ffffffdd");
   if (avisoNome) texto(avisoNome, y + 110, 14, "#ffb4a2");
@@ -448,16 +473,16 @@ function cena() {
 }
 
 function desenharLoja() {
-  c.fillStyle = "#2c1c45d9"; c.fillRect(0, 0, L, A);
-  texto("Loja", A * .12, 40, "#ffe14d");
-  texto("Créditos: " + creditos + "  ·  cada torre vale " + CREDITOS_POR_CANO, A * .12 + 30, 16);
+  c.fillStyle = "#2c1c45d9"; c.fillRect(0, 0, L, A + EXTRA);
+  texto("Loja", yTitulo(), 40, "#ffe14d");
+  texto("Créditos: " + creditos + "  ·  cada torre vale " + CREDITOS_POR_CANO, yTitulo() + 30, 16);
   const largura = 150;
-  botao("Personagem", L / 2 - largura - 8, A * .2, largura, 36, () => { abaLoja = "dragao"; }, abaLoja === "dragao" ? "#ffe14d" : "#ffffffdd");
-  botao("Cenário", L / 2 + 8, A * .2, largura, 36, () => { abaLoja = "cenario"; }, abaLoja === "cenario" ? "#ffe14d" : "#ffffffdd");
+  botao("Personagem", L / 2 - largura - 8, yTitulo() + A * .08, largura, 36, () => { abaLoja = "dragao"; }, abaLoja === "dragao" ? "#ffe14d" : "#ffffffdd");
+  botao("Cenário", L / 2 + 8, yTitulo() + A * .08, largura, 36, () => { abaLoja = "cenario"; }, abaLoja === "cenario" ? "#ffe14d" : "#ffffffdd");
 
   const tipo = abaLoja;
   const itens = tipo === "dragao" ? DRAGOES : CENARIOS, ids = Object.keys(itens);
-  const y0 = A * .2 + 46, col = A < 640 ? 3 : 2, lin = Math.ceil(ids.length / col), larg = col === 3 ? 108 : 158, alt = Math.min(118, (A - 80 - y0) / lin - 8);
+  const y0 = (yTitulo() + A * .08) + 46, col = A < 640 ? 3 : 2, lin = Math.ceil(ids.length / col), larg = col === 3 ? 108 : 158, alt = Math.min(118, (A - 80 - y0) / lin - 8);
   const mov = { s: .75 + .2 * Math.sin(tempo * 5), at: -.2 * Math.cos(tempo * 5), s2: .75 + .2 * Math.sin(tempo * 5 - .3), at2: -.2 * Math.cos(tempo * 5 - .3), tempo, fim: false, cai: 0 };
   ids.forEach((id, i) => {
     const it = itens[id], x = (L - col * larg - (col - 1) * 9) / 2 + (i % col) * (larg + 9), y = y0 + Math.floor(i / col) * (alt + 8);
@@ -473,12 +498,12 @@ function desenharLoja() {
 }
 
 function desenharRanking() {
-  c.fillStyle = "#2c1c45d9"; c.fillRect(0, 0, L, A);
-  texto("Ranking", A * .12, 40, "#ffe14d");
-  texto("Jogador: " + nome, A * .12 + 30, 16);
+  c.fillStyle = "#2c1c45d9"; c.fillRect(0, 0, L, A + EXTRA);
+  texto("Ranking", yTitulo(), 40, "#ffe14d");
+  texto("Jogador: " + nome, yTitulo() + 30, 16);
   if (!ranking.length) texto("Jogue para entrar no ranking", A * .45, 18);
   ranking.forEach((r, i) => {
-    const y = A * .2 + i * 26;
+    const y = (yTitulo() + A * .08) + i * 26;
     texto((i + 1) + ".  " + r.nome, y + 18, 16, "#ffffff", 30, "left");
     texto(String(r.pontos), y + 18, 16, "#ffe14d", 330, "right");
   });
@@ -486,9 +511,16 @@ function desenharRanking() {
   botao("Voltar", (L - 160) / 2, A - 70, 160, 44, fecharRanking, "#ffb4a2");
 }
 
+let corTopo = "";
+function pintarTopo() {   // a faixa do topo acompanha o céu, ou o fundo escuro dos menus
+  const ceu = ARTE.cores().ceu, menu = pedindoNome || ["loja", "ranking", "jogadores", "config"].includes(estado);
+  const cor = menu ? `linear-gradient(#2c1c45d9, #2c1c45d9), ${ceu}` : ceu;
+  if (cor !== corTopo) document.getElementById("topo").style.background = corTopo = cor;
+}
 function desenhar() {
   botoes = [];
   cena();
+  if (TOPO) pintarTopo();
   if (diag) {
     c.fillStyle = "#000000aa"; c.fillRect(0, 0, 170, 80);
     texto("tela/s " + diagFps + "  desenhos/s " + diagDesenhosPs, 16, 13, "#ffffff", 8, "left", false);
@@ -511,7 +543,7 @@ function desenhar() {
     botao("Ranking", L / 2 + 8, A * .6 + 80, 156, 44, abrirRanking);
     botao("Jogador: " + nome, (L - 220) / 2, A * .6 + 134, 220, 40, abrirJogadores, "#ffffffdd");
   } else {
-    texto(String(pontos), 90, 52);
+    texto(String(pontos), yPlacar(), 52);
   }
   if (estado === "pausa") texto("Pausado — toque", A * .4, 26);
   if (estado === "fim") {
@@ -529,7 +561,7 @@ function desenhar() {
 // ---------- Controles e laço ----------
 function pontoNaTela(e) {
   const r = tela.getBoundingClientRect();
-  return { x: (e.clientX - r.left) * L / r.width, y: (e.clientY - r.top) * A / r.height };
+  return { x: (e.clientX - r.left) * L / r.width, y: (e.clientY - r.top) * (A + EXTRA) / r.height };
 }
 addEventListener("pointerdown", e => {
   if (e.target === botaoSom || e.target === inputNome) return;
@@ -571,7 +603,7 @@ function alternarEfeitos() {
   DF.audio.setSfxOn(efeitosOn);
 }
 function desenharConfig() {
-  c.fillStyle = "#2c1c45d9"; c.fillRect(0, 0, L, A);
+  c.fillStyle = "#2c1c45d9"; c.fillRect(0, 0, L, A + EXTRA);
   texto("Configurações", A * .22, 36, "#ffe14d");
   botao("Música: " + (musicaOn ? "sim" : "não"), (L - 220) / 2, A * .36, 220, 46, alternarMusica, musicaOn ? "#ffe14d" : "#ffffffdd");
   texto("música de fundo do voo", A * .36 + 62, 13, "#ffffffdd");
@@ -582,7 +614,13 @@ function desenharConfig() {
 botaoSom.addEventListener("click", () => { abrirConfig(); botaoSom.blur(); });
 function pausar() { if (estado === "voando") { estado = "pausa"; musicaJogo(false); } }
 document.addEventListener("visibilitychange", () => { if (document.hidden) pausar(); });
-addEventListener("resize", () => { ajustar(); if (estado === "inicio") reiniciar(); else pausar(); });
+function remedir() {
+  if (document.activeElement === inputNome || chaveMedidas() === medidas) return;   // o teclado aberto não muda o jogo
+  ajustar(); if (estado === "inicio") reiniciar(); else pausar();
+}
+addEventListener("resize", remedir);
+inputNome.addEventListener("blur", () => setTimeout(remedir, 400));
+for (const t of [300, 1200]) setTimeout(remedir, t);   // o iPhone às vezes só informa a altura certa depois de abrir
 
 mostrarSom();
 if (window.DF && DF.audio) { DF.audio.setMusicOn(musicaOn); DF.audio.setSfxOn(efeitosOn); }
@@ -603,7 +641,7 @@ if (window.claude?.hot?.ready) window.claude.hot.ready(retomar); else retomar(wi
 const PASSO = 1 / 120;
 let antes = performance.now(), sobra = 0;
 let ultimoDesenho = 0, ultimoQuadro = 0, somaQ = 0, nQ = 0;
-const VERSAO_JOGO = 'v14';
+const VERSAO_JOGO = 'v15';
 const INTERVALO_DESENHO = 0;   // sem limite: desenha a cada quadro da tela (60 ou mais); a física segue no passo fixo
 function quadro(agora) {
   sobra += Math.min(.1, (agora - antes) / 1000);
