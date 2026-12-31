@@ -71,6 +71,7 @@ let ultimoToque = -9, estado, ave, bambus, pontos, tempo = 0, fimEm = 0, credito
 let botoes = [];
 let diag = ler("dragaozinho.diag") === "1";
 let diagToques = [], diagQuadroMax = 0, diagFps = 0, diagTratamento = 0, diagQuadros = [];
+let diagDesenhos = [], diagDesenhosPs = 0, diagAntesQuadro = 0, diagGapMax = 0, diagToqueT = -1e9;
 document.addEventListener("touchmove", e => e.preventDefault(), { passive: false });
 document.addEventListener("gesturestart", e => e.preventDefault());
 document.addEventListener("contextmenu", e => e.preventDefault());
@@ -394,10 +395,11 @@ function desenhar() {
   botoes = [];
   cena();
   if (diag) {
-    c.fillStyle = "#000000aa"; c.fillRect(0, 0, 150, 52);
-    texto("quadros/s " + diagFps, 16, 13, "#ffffff", 8, "left", false);
+    c.fillStyle = "#000000aa"; c.fillRect(0, 0, 170, 80);
+    texto("tela/s " + diagFps + "  desenhos/s " + diagDesenhosPs, 16, 13, "#ffffff", 8, "left", false);
     texto("desenho ms " + diagQuadroMax.toFixed(1), 32, 13, "#ffffff", 8, "left", false);
-    texto("toque ms " + diagTratamento.toFixed(1), 48, 13, "#ffffff", 8, "left", false);
+    texto("pausa max apos toque ms " + diagGapMax.toFixed(0), 48, 13, "#ffffff", 8, "left", false);
+    texto("toque ms " + diagTratamento.toFixed(1), 64, 13, "#ffffff", 8, "left", false);
   }
   if (estado === "loja") { desenharLoja(); return; }
   if (estado === "ranking") { desenharRanking(); return; }
@@ -432,6 +434,7 @@ function pontoNaTela(e) {
 addEventListener("pointerdown", e => {
   if (e.target === botaoSom || e.target === inputNome) return;
   const t0 = performance.now();
+  diagToqueT = t0; diagGapMax = 0;
   e.preventDefault();
   const pc = pontoNaTela(e);
   if (pc.x < 60 && pc.y < 60) {
@@ -473,14 +476,16 @@ if (window.claude?.hot?.ready) window.claude.hot.ready(retomar); else retomar(wi
 const PASSO = 1 / 120;
 let antes = performance.now(), sobra = 0;
 let ultimoDesenho = 0;
-const INTERVALO_DESENHO = 1000 / 30;   // desenho limitado a 30 quadros por segundo; a física segue no passo fixo
+const INTERVALO_DESENHO = 0;   // sem limite: desenha a cada quadro da tela (60 ou mais); a física segue no passo fixo
 function quadro(agora) {
   sobra += Math.min(.1, (agora - antes) / 1000);
   antes = agora;
   while (sobra >= PASSO) { passo(PASSO); sobra -= PASSO; }
   diagQuadros.push(agora); diagQuadros = diagQuadros.filter(t => agora - t < 1000);
   diagFps = diagQuadros.length;
-  if (agora - ultimoDesenho >= INTERVALO_DESENHO - 1) { const t1 = performance.now(); desenhar(); ultimoDesenho = agora; diagQuadroMax = Math.max(diagQuadroMax * .95, performance.now() - t1); }
+  if (diagAntesQuadro && agora - diagToqueT < 1000) diagGapMax = Math.max(diagGapMax, agora - diagAntesQuadro);
+  diagAntesQuadro = agora;
+  { const t1 = performance.now(); desenhar(); ultimoDesenho = agora; diagDesenhos.push(agora); diagDesenhos = diagDesenhos.filter(t => agora - t < 1000); diagDesenhosPs = diagDesenhos.length; diagQuadroMax = Math.max(diagQuadroMax * .95, performance.now() - t1); }
   requestAnimationFrame(quadro);
 }
 requestAnimationFrame(quadro);
