@@ -50,11 +50,11 @@ const DRAGOES = {
   gelo:    { nome: "Gelado",    preco: 60, corpo: "#8fd8f2", cauda: "#5fb3d8", asaT: "#c7f0ff", asaF: "#f2fbff", chifre: "#ffffff", barriga: "#e8f8ff" },
 };
 const CENARIOS = {
-  dia:        { nome: "Dia de sol", mundo: 0,     preco: 0,  ceuA: "#5ab8e6", ceuB: "#c9f0f5", nuvem: "#ffffffdd", grama: "#8fd16a", chao: "#e3cf8a", chaoTopo: "#6fbf3a", bambuA: "#4f9a2a", bambuB: "#b5e655", bambuC: "#3c7a22", bambuLinha: "#254d18" },
-  entardecer: { nome: "Entardecer", mundo: 1,     preco: 20, ceuA: "#f7885e", ceuB: "#ffd9a0", nuvem: "#ffe2c4dd", grama: "#c7865a", chao: "#d9a766", chaoTopo: "#a96a3a", bambuA: "#7a4a20", bambuB: "#d7a25a", bambuC: "#5e3a18", bambuLinha: "#3b2410" },
-  noite:      { nome: "Noite estrelada", mundo: 3, preco: 35, ceuA: "#1b1f4a", ceuB: "#3a3f7a", nuvem: "#8b90c8aa", grama: "#2e5a4a", chao: "#4a4560", chaoTopo: "#2e8a6a", bambuA: "#1f5a4a", bambuB: "#5fd3b0", bambuC: "#154034", bambuLinha: "#0a2620", estrelas: true },
-  caverna:    { nome: "Caverna de cristal", preco: 45, mundo: 2, ceuA: "#2a2446", ceuB: "#4a3f6a", nuvem: "#5a5080aa", grama: "#4a4f6a", chao: "#4a4560", chaoTopo: "#7a6fa0", bambuA: "#2f6a7a", bambuB: "#8fe0e6", bambuC: "#1f4a58", bambuLinha: "#12303a" },
-  neve:       { nome: "Inverno",        preco: 50, ceuA: "#a9d8f0", ceuB: "#eef8ff", nuvem: "#ffffff", grama: "#f5fbff", chao: "#dfe9f0", chaoTopo: "#ffffff", bambuA: "#2e6b8a", bambuB: "#9ad8f2", bambuC: "#1f4f6a", bambuLinha: "#163a50" },
+  dia:        { nome: "Dia de sol", montes: ["#9cc7ea","#5f97c4","#3f7d5a"], mundo: 0,     preco: 0,  ceuA: "#5ab8e6", ceuB: "#c9f0f5", nuvem: "#ffffffdd", grama: "#8fd16a", chao: "#e3cf8a", chaoTopo: "#6fbf3a", bambuA: "#4f9a2a", bambuB: "#b5e655", bambuC: "#3c7a22", bambuLinha: "#254d18" },
+  entardecer: { nome: "Entardecer", montes: ["#e7a58a","#b56e6e","#5e4a5e"], mundo: 1,     preco: 20, ceuA: "#f7885e", ceuB: "#ffd9a0", nuvem: "#ffe2c4dd", grama: "#c7865a", chao: "#d9a766", chaoTopo: "#a96a3a", bambuA: "#7a4a20", bambuB: "#d7a25a", bambuC: "#5e3a18", bambuLinha: "#3b2410" },
+  noite:      { nome: "Noite estrelada", montes: ["#3b4a78","#26335c","#1c3a3d"], mundo: 3, preco: 35, ceuA: "#1b1f4a", ceuB: "#3a3f7a", nuvem: "#8b90c8aa", grama: "#2e5a4a", chao: "#4a4560", chaoTopo: "#2e8a6a", bambuA: "#1f5a4a", bambuB: "#5fd3b0", bambuC: "#154034", bambuLinha: "#0a2620", estrelas: true },
+  caverna:    { nome: "Caverna de cristal", montes: ["#5a4f7a","#3d3560","#2f5a63"], preco: 45, mundo: 2, ceuA: "#2a2446", ceuB: "#4a3f6a", nuvem: "#5a5080aa", grama: "#4a4f6a", chao: "#4a4560", chaoTopo: "#7a6fa0", bambuA: "#2f6a7a", bambuB: "#8fe0e6", bambuC: "#1f4a58", bambuLinha: "#12303a" },
+  neve:       { nome: "Inverno", montes: ["#dfeaf5","#b7cde0","#8fb2c8"],        preco: 50, ceuA: "#a9d8f0", ceuB: "#eef8ff", nuvem: "#ffffff", grama: "#f5fbff", chao: "#dfe9f0", chaoTopo: "#ffffff", bambuA: "#2e6b8a", bambuB: "#9ad8f2", bambuC: "#1f4f6a", bambuLinha: "#163a50" },
 };
 
 function guardar(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
@@ -242,36 +242,75 @@ inputNome.addEventListener("change", () => {
 // ---------- Desenho ----------
 function circulo(x, y, r, cor) { c.fillStyle = cor; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
 
-// Canos em forma de torre de castelo: pedra discreta, ameias na ponta que aponta para o vão.
-// As partes são pré-desenhadas uma vez (cache), para manter 60 FPS. Mesmo tamanho e mesma colisão de antes.
+// Canos em forma de torre de castelo, pré-desenhados uma vez (cache) para manter 60 FPS.
+// Luz vinda da direita (como o sol do cenário), sombra à esquerda. Mesmo tamanho, vão e colisão de antes.
 let pedraCache = null;
 function pedra() {
   if (pedraCache) return pedraCache;
   const S = 3, W = LARGURA_BAMBU, TAMPA_L = W + 10, TAMPA_A = 24, CORPO_A = 40;
   const DARK = "#1b2233", ESC = 1.5;
   const mk = (w, h) => { const cv = document.createElement("canvas"); cv.width = Math.ceil(w * S); cv.height = Math.ceil(h * S); const x = cv.getContext("2d"); x.scale(S, S); return [cv, x]; };
-  const grad = (ctx, w) => { const g = ctx.createLinearGradient(0, 0, w, 0); g.addColorStop(0, "#c3ccd6"); g.addColorStop(.5, "#8e99a6"); g.addColorStop(1, "#5d6876"); return g; };
-  // corpo: um trecho de 40 de altura, repetido ao longo do cano
+  // volume cilíndrico: sombra à esquerda, luz à direita
+  const cilindro = (ctx, w) => {
+    const g = ctx.createLinearGradient(0, 0, w, 0);
+    g.addColorStop(0, "#3a4350"); g.addColorStop(.3, "#7c8694"); g.addColorStop(.62, "#c4ccd6");
+    g.addColorStop(.84, "#98a2af"); g.addColorStop(1, "#5a6472");
+    return g;
+  };
+  const TONS = [0, -7, 4, -3, 6, -9, 2, -5, 8, -2, -6, 3];
+  const tom = (ctx, n, x, y, w, h) => {
+    const t = TONS[n % TONS.length];
+    if (t === 0) return;
+    ctx.fillStyle = t > 0 ? "rgba(255,255,255," + (t / 100).toFixed(2) + ")" : "rgba(0,0,0," + (-t / 100).toFixed(2) + ")";
+    ctx.fillRect(x, y, w, h);
+  };
+  // corpo: blocos irregulares de pedra, 40 de altura, repetidos ao longo do cano
   const [corpo, cc] = mk(W, CORPO_A);
   cc.fillStyle = DARK; cc.fillRect(0, 0, W, CORPO_A);
-  cc.fillStyle = grad(cc, W); cc.fillRect(ESC, 0, W - 2 * ESC, CORPO_A);
-  cc.fillStyle = "#1b223324"; for (let y = 10; y < CORPO_A; y += 10) cc.fillRect(ESC, y, W - 2 * ESC, 1);   // juntas de pedra, bem discretas
-  cc.fillStyle = DARK; cc.fillRect(W / 2 - 5, 12, 10, 16); cc.beginPath(); cc.arc(W / 2, 12, 5, Math.PI, 0); cc.fill();   // janela
-  // boca (tampa): bloco com ameias; as ameias ficam do lado do vão
+  cc.fillStyle = cilindro(cc, W); cc.fillRect(ESC, 0, W - 2 * ESC, CORPO_A);
+  for (let r = 0; r < 4; r++) {
+    const y0 = r * 10, off = (r % 2) * 14;
+    for (let k = -1; k < 3; k++) {
+      const x0 = ESC + off + k * 28, x1 = x0 + 28;
+      const a = Math.max(ESC, x0), b = Math.min(W - ESC, x1);
+      if (b > a) {
+        tom(cc, r * 3 + k + 1, a, y0, b - a, 10);
+        cc.fillStyle = "rgba(255,255,255,.22)"; cc.fillRect(a, y0, b - a, 1);     // relevo: aresta de luz no topo
+        cc.fillStyle = "rgba(20,25,35,.22)"; cc.fillRect(a, y0 + 9, b - a, 1);    // e sombra na base
+      }
+      cc.fillStyle = "rgba(20,25,35,.35)"; if (x0 > ESC && x0 < W - ESC) cc.fillRect(x0, y0, 1, 10);
+    }
+    cc.fillStyle = "rgba(20,25,35,.35)"; cc.fillRect(ESC, y0, W - 2 * ESC, 1);
+  }
+  // janela de torre: arco com profundidade e luz interna discreta
+  const [janela, jc] = mk(14, 22);
+  jc.fillStyle = DARK; jc.fillRect(0, 7, 14, 15); jc.beginPath(); jc.arc(7, 7, 7, Math.PI, 0); jc.fill();
+  jc.fillStyle = "#2b3446"; jc.fillRect(3, 9, 8, 13); jc.beginPath(); jc.arc(7, 9, 4, Math.PI, 0); jc.fill();
+  jc.fillStyle = "#ffd98a40"; jc.fillRect(4, 14, 6, 7);
+  jc.fillStyle = "rgba(0,0,0,.45)"; jc.fillRect(3, 9, 1.5, 13);   // sombra do batente
+  // boca (tampa): bloco com ameias, com sombra sob as ameias
   const [tampa, tc] = mk(TAMPA_L, TAMPA_A);
-  const gt = grad(tc, TAMPA_L);
   const forma = (ctx, cor, g) => {
     ctx.fillStyle = cor;
     ctx.fillRect(-g, 7 - g, TAMPA_L + 2 * g, 17 + 2 * g);
     for (let i = 0; i < 4; i++) ctx.fillRect(5 + i * 16 - g, -g, 10 + 2 * g, 7 + g);
   };
   forma(tc, DARK, ESC);
-  tc.fillStyle = gt; tc.fillRect(0, 7, TAMPA_L, 17);
-  for (let i = 0; i < 4; i++) tc.fillRect(5 + i * 16, 0, 10, 7);
+  tc.fillStyle = cilindro(tc, TAMPA_L); tc.fillRect(0, 7, TAMPA_L, 17);
+  for (let i = 0; i < 4; i++) { tc.fillStyle = cilindro(tc, TAMPA_L); tc.fillRect(5 + i * 16, 0, 10, 7); }
+  const sob = tc.createLinearGradient(0, 7, 0, 12); sob.addColorStop(0, "rgba(0,0,0,.45)"); sob.addColorStop(1, "rgba(0,0,0,0)");
+  tc.fillStyle = sob; tc.fillRect(0, 7, TAMPA_L, 5);
+  tc.fillStyle = "rgba(255,255,255,.25)"; for (let i = 0; i < 4; i++) tc.fillRect(5 + i * 16, 0, 10, 1);   // borda de luz nas ameias
   const [tampaInv, ti] = mk(TAMPA_L, TAMPA_A);
   ti.translate(0, TAMPA_A); ti.scale(1, -1);
   ti.drawImage(tampa, 0, 0, TAMPA_L, TAMPA_A);
-  pedraCache = { corpo, tampa, tampaInv, CORPO_A };
+  // sombra projetada na parede, abaixo (ou acima, espelhada) da boca
+  const [sombra, so] = mk(W, 10);
+  const gs = so.createLinearGradient(0, 0, 0, 10); gs.addColorStop(0, "rgba(0,0,0,.42)"); gs.addColorStop(1, "rgba(0,0,0,0)");
+  so.fillStyle = gs; so.fillRect(0, 0, W, 10);
+  const [sombraInv, si] = mk(W, 10);
+  si.translate(0, 10); si.scale(1, -1); si.drawImage(sombra, 0, 0, W, 10);
+  pedraCache = { corpo, janela, tampa, tampaInv, sombra, sombraInv, CORPO_A };
   return pedraCache;
 }
 
@@ -282,8 +321,11 @@ function bambu(x, y, h, pontaEmBaixo) {
     const hh = Math.min(P.CORPO_A, y + h - yy);
     c.drawImage(P.corpo, 0, 0, P.corpo.width, hh * 3, x, yy, W, hh);
   }
+  if (h > 110) c.drawImage(P.janela, x + (W - 14) / 2, y + h / 2 - 11, 14, 22);   // uma janela por torre
   const boca = pontaEmBaixo ? y + h - 24 : y;
   c.drawImage(pontaEmBaixo ? P.tampaInv : P.tampa, x - 5, boca, W + 10, 24);
+  if (pontaEmBaixo) c.drawImage(P.sombraInv, x, boca - 10, W, 10);
+  else c.drawImage(P.sombra, x, boca + 24, W, 10);
 }
 
 function medalha() {
@@ -378,24 +420,53 @@ function desenharMundo() {
   c.drawImage(mini, 0, 0, sw, sh, 0, 0, sw * k, sh * k);
 }
 
+// Relevo periódico (encaixa sem costura ao repetir a cada L px)
+function altRelevo(x, k) {
+  const t = 2 * Math.PI * x / L;
+  return 0.5 + 0.28 * Math.sin(t * k) + 0.14 * Math.sin(t * (2 * k + 1) + 1.3) + 0.06 * Math.sin(t * 5 * k + 2.2);
+}
+
+// Montanhas em três camadas com paralaxe; luz pela direita (igual às torres)
+function desenharMontanhas(cen) {
+  const pal = cen.montes || ["#9cc7ea", "#5f97c4", "#3f7d5a"];
+  const camadas = [
+    { cor: pal[0], k: 1, base: .66, alt: .30, vel: .10, sombra: .10 },
+    { cor: pal[1], k: 2, base: .74, alt: .20, vel: .28, sombra: .14 },
+    { cor: pal[2], k: 3, base: .84, alt: .10, vel: .60, sombra: .18 },
+  ];
+  for (const m of camadas) {
+    const off = (distancia * m.vel) % L, yb = A * m.base, ha = A * m.alt;
+    c.beginPath(); c.moveTo(-4, A);
+    for (let x = -4; x <= L + 4; x += 4) {
+      const xs = ((x + off) % L + L) % L;
+      c.lineTo(x, yb - ha * altRelevo(xs, m.k));
+    }
+    c.lineTo(L + 4, A); c.closePath();
+    c.fillStyle = m.cor; c.fill();
+    const g = c.createLinearGradient(0, 0, L, 0);
+    g.addColorStop(0, "rgba(0,0,0," + m.sombra + ")"); g.addColorStop(1, "rgba(255,255,255," + m.sombra + ")");
+    c.fillStyle = g; c.fill();
+  }
+  const n = c.createLinearGradient(0, A * .5, 0, A * .8);
+  n.addColorStop(0, "rgba(255,255,255,0)"); n.addColorStop(1, "rgba(255,255,255,.28)");
+  c.fillStyle = n; c.fillRect(0, A * .5, L, A * .3);
+}
+
 function cena() {
   const cen = cenario;
-  if (cen.mundo !== undefined && window.DF && DF.world) {
-    desenharMundo();
-  } else {
-    const ceu = c.createLinearGradient(0, 0, 0, A);
-    ceu.addColorStop(0, cen.ceuA); ceu.addColorStop(1, cen.ceuB);
-    c.fillStyle = ceu; c.fillRect(0, 0, L, A);
-    if (cen.estrelas) for (const s of estrelas) circulo(s.x, s.y * A * .6, s.r, "#ffffffcc");
-    for (const [x, y] of [[60, .16], [250, .28], [150, .08]]) {
-      circulo(x, A * y, 20, cen.nuvem); circulo(x + 22, A * y - 10, 26, cen.nuvem); circulo(x + 48, A * y, 19, cen.nuvem);
-    }
-    for (let x = 0; x <= L; x += 40) circulo(x, A - CHAO, 46 + (x % 120) / 6, cen.grama);
-    c.fillStyle = cen.chao; c.fillRect(0, A - CHAO, L, CHAO);
-    c.fillStyle = cen.chaoTopo; c.fillRect(0, A - CHAO, L, 8);
-    const desloca = estado === "fim" || estado === "pausa" || estado === "loja" || estado === "ranking" ? 0 : (tempo * 140) % 24;
-    for (let x = -desloca; x < L; x += 24) c.fillRect(x, A - CHAO + 8, 4, 10);
+  const ceu = c.createLinearGradient(0, 0, 0, A);
+  ceu.addColorStop(0, cen.ceuA); ceu.addColorStop(1, cen.ceuB);
+  c.fillStyle = ceu; c.fillRect(0, 0, L, A);
+  if (cen.estrelas) for (const s of estrelas) circulo(s.x, s.y * A * .6, s.r, "#ffffffcc");
+  for (const [x, y] of [[60, .16], [250, .28], [150, .08]]) {
+    circulo(x, A * y, 20, cen.nuvem); circulo(x + 22, A * y - 10, 26, cen.nuvem); circulo(x + 48, A * y, 19, cen.nuvem);
   }
+  desenharMontanhas(cen);
+  for (let x = 0; x <= L; x += 40) circulo(x, A - CHAO, 46 + (x % 120) / 6, cen.grama);
+  c.fillStyle = cen.chao; c.fillRect(0, A - CHAO, L, CHAO);
+  c.fillStyle = cen.chaoTopo; c.fillRect(0, A - CHAO, L, 8);
+  const desloca = estado === "fim" || estado === "pausa" || estado === "loja" || estado === "ranking" ? 0 : (tempo * 140) % 24;
+  for (let x = -desloca; x < L; x += 24) c.fillRect(x, A - CHAO + 8, 4, 10);
   for (const b of bambus) {
     bambu(b.x, 0, b.cima, true);
     bambu(b.x, b.baixo, A - CHAO - b.baixo, false);
@@ -555,7 +626,7 @@ if (window.claude?.hot?.ready) window.claude.hot.ready(retomar); else retomar(wi
 const PASSO = 1 / 120;
 let antes = performance.now(), sobra = 0;
 let ultimoDesenho = 0;
-const VERSAO_JOGO = 'v9';
+const VERSAO_JOGO = 'v10';
 const INTERVALO_DESENHO = 0;   // sem limite: desenha a cada quadro da tela (60 ou mais); a física segue no passo fixo
 function quadro(agora) {
   sobra += Math.min(.1, (agora - antes) / 1000);
