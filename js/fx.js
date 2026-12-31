@@ -1,0 +1,430 @@
+(()=>{
+const DF = window.DF = window.DF || {};
+
+// ---------------------------------------------------------------- utilitarios
+const rnd = (a,b)=> a + Math.random()*(b-a);
+const pick = arr => arr[(Math.random()*arr.length)|0];
+const hash = n => { const s = Math.sin(n*127.1+311.7)*43758.5453; return s - Math.floor(s); };
+const clamp = (v,a,b)=> v<a ? a : (v>b ? b : v);
+const reducedMotion = ()=>{
+  try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
+  catch(e) { return false; }
+};
+// alpha em degraus de 1/4 (pixel art: nada de transparencia suave)
+const qAlpha = r => Math.max(0.25, Math.ceil(clamp(r,0,1)*4)/4);
+
+// ---------------------------------------------------------------- FX: particulas
+const MAX = 150;
+const pool = [];
+for (let i=0;i<MAX;i++) pool.push({on:false,x:0,y:0,vx:0,vy:0,g:0,d:1.5,life:0,max:1,c:'#fff',s:1,k:'sq',sc:1});
+let texts = [];
+const OFFSET = {x:0, y:0};
+let frame = 0;
+let shakeAmp = 0;
+const imgCache = new Map();
+
+// sc = fator de scroll (1 = preso ao mundo, 0 = preso a heroina)
+function spawn(x,y,vx,vy,g,life,c,s,k,sc,d){
+  let p = null;
+  for (let i=0;i<MAX;i++) if (!pool[i].on) { p = pool[i]; break; }
+  if (!p) { // pool cheio: recicla a particula com menos vida relativa
+    let best = 2;
+    for (const q of pool) { const r = q.life/q.max; if (r < best) { best = r; p = q; } }
+  }
+  p.on=true; p.x=x; p.y=y; p.vx=vx; p.vy=vy; p.g=g; p.d=d; p.life=life; p.max=life;
+  p.c=c; p.s=s; p.k=k; p.sc=sc;
+}
+
+function burst(kind,x,y){
+  switch (kind) {
+    case 'flap': // sopro: sopros claros indo para tras
+      for (let i=0;i<5;i++)
+        spawn(x+rnd(-2,2), y+rnd(-4,4), rnd(-110,-50), rnd(-25,25), 0, rnd(0.18,0.32),
+              i%2 ? '#e8fbff' : '#9fe6ff', 1, 'sq', 0, 4);
+      break;
+    case 'coin': // faiscas douradas
+      for (let i=0;i<10;i++) {
+        const a = rnd(0, Math.PI*2), sp = rnd(60,140);
+        const star = i%3===0;
+        spawn(x, y, Math.cos(a)*sp, Math.sin(a)*sp - 40, 220, rnd(0.35,0.55),
+              pick(['#ffe066','#fff4b0','#ffb400']), star ? 2 : 1, star ? 'plus' : 'sq', 1, 1.5);
+      }
+      break;
+    case 'hit': // estilhacos
+      for (let i=0;i<14;i++) {
+        const a = rnd(0, Math.PI*2), sp = rnd(90,220);
+        spawn(x, y, Math.cos(a)*sp, Math.sin(a)*sp - 120, 380, rnd(0.45,0.8),
+              pick(['#ffffff','#ffd6e0','#ff6b8a','#5a2a4a']), i%2 ? 2 : 3, 'sq', 0, 1.5);
+      }
+      break;
+    case 'power': // flor: brilhos subindo
+      for (let i=0;i<16;i++)
+        spawn(x+rnd(-10,10), y+rnd(-6,6), rnd(-50,50), rnd(-150,-60), -30, rnd(0.6,1.0),
+              pick(['#fff5a0','#ffffff','#ff9ee6','#8ff7ff']), i%2 ? 2 : 1, i%2 ? 'plus' : 'sq', 1, 1.5);
+      break;
+    case 'score': // anel de pontos saindo
+      for (let i=0;i<8;i++) {
+        const a = i*Math.PI/4 + rnd(-0.1,0.1), sp = rnd(50,90);
+        spawn(x, y, Math.cos(a)*sp, Math.sin(a)*sp, 0, 0.4, pick(['#ffffff','#ffe066']), 2, 'sq', 1, 2.5);
+      }
+      break;
+    case 'break': // escudo quebrando: cacos de vidro azul
+      for (let i=0;i<12;i++) {
+        const a = rnd(0, Math.PI*2), sp = rnd(90,220);
+        spawn(x, y, Math.cos(a)*sp, Math.sin(a)*sp - 40, 320, rnd(0.6,0.9),
+              pick(['#bdf6ff','#7fe0ff','#3aa8e0','#ffffff']), i%3 ? 2 : 3, 'sq', 0, 1.5);
+      }
+      break;
+    default: return;
+  }
+}
+
+// ---------------------------------------------------------------- FX: textos (fonte 3x5 propria)
+const FONT = {
+  '0':[7,5,5,5,7],'1':[2,6,2,2,7],'2':[7,1,7,4,7],'3':[7,1,7,1,7],'4':[5,5,7,1,1],
+  '5':[7,4,7,1,7],'6':[7,4,7,5,7],'7':[7,1,1,1,1],'8':[7,5,7,5,7],'9':[7,5,7,1,7],
+  '+':[0,2,7,2,0],'-':[0,0,7,0,0],'!':[2,2,2,0,2],'.':[0,0,0,0,2],' ':[0,0,0,0,0],
+  'A':[2,5,7,5,5],'B':[6,5,6,5,6],'C':[3,4,4,4,3],'D':[6,5,5,5,6],'E':[7,4,6,4,7],
+  'F':[7,4,6,4,4],'G':[3,4,5,5,3],'H':[5,5,7,5,5],'I':[7,2,2,2,7],'J':[1,1,1,5,2],
+  'K':[5,5,6,5,5],'L':[4,4,4,4,7],'M':[5,7,7,5,5],'N':[5,7,7,7,5],'O':[2,5,5,5,2],
+  'P':[6,5,6,4,4],'Q':[2,5,5,6,3],'R':[6,5,6,5,5],'S':[3,4,2,1,6],'T':[7,2,2,2,2],
+  'U':[5,5,5,5,7],'V':[5,5,5,5,2],'W':[5,5,7,7,5],'X':[5,5,2,5,5],'Y':[5,5,2,2,2],'Z':[7,1,2,4,7]
+};
+
+function textImg(str,color){
+  const key = str+'|'+color;
+  const hit = imgCache.get(key);
+  if (hit) return hit;
+  if (imgCache.size > 24) imgCache.clear();
+  const cv = document.createElement('canvas');
+  cv.width = str.length*4 + 1; cv.height = 7;
+  const g = cv.getContext('2d');
+  const pts = [];
+  for (let i=0;i<str.length;i++) {
+    const rows = FONT[str[i]] || FONT[' '];
+    for (let r=0;r<5;r++) for (let c=0;c<3;c++)
+      if ((rows[r]>>(2-c))&1) pts.push(1+i*4+c, 1+r);
+  }
+  g.fillStyle = '#1b1238'; // contorno escuro
+  for (let j=0;j<pts.length;j+=2)
+    for (let dy=-1;dy<=1;dy++) for (let dx=-1;dx<=1;dx++)
+      if (dx||dy) g.fillRect(pts[j]+dx, pts[j+1]+dy, 1, 1);
+  g.fillStyle = color;
+  for (let j=0;j<pts.length;j+=2) g.fillRect(pts[j], pts[j+1], 1, 1);
+  imgCache.set(key, cv);
+  return cv;
+}
+
+// ---------------------------------------------------------------- FX: API
+const fx = {
+  burst,
+
+  text(str,x,y,color){
+    str = String(str).toUpperCase();
+    if (!str.length) return;
+    const img = textImg(str, color || '#fff6c2');
+    texts.push({img, x, y, life:1.1, max:1.1});
+    if (texts.length > 6) texts.shift();
+  },
+
+  update(dt,scrollSpeed){
+    dt = clamp(+dt || 0, 0, 0.05);
+    const sp = +scrollSpeed || 0;
+    frame++;
+    shakeAmp *= Math.exp(-dt*12);
+    if (shakeAmp < 0.2) shakeAmp = 0;
+    for (let i = 0; i < MAX; i++) {
+      const p = pool[i];
+      if (!p.on) continue;
+      p.life -= dt;
+      if (p.life <= 0) { p.on = false; continue; }
+      p.vy += p.g*dt;
+      p.vx *= 1 - Math.min(1, dt*p.d);
+      p.x += p.vx*dt - sp*dt*p.sc;
+      p.y += p.vy*dt;
+    }
+    // textos: remove no lugar (sem criar array novo a cada quadro)
+    let n = 0;
+    for (let i = 0; i < texts.length; i++) {
+      const t = texts[i];
+      t.life -= dt; t.y -= 14*dt;
+      if (t.life > 0) texts[n++] = t;
+    }
+    texts.length = n;
+  },
+
+  draw(ctx){
+    if (!ctx) return;
+    const prev = ctx.globalAlpha;
+    for (let i = 0; i < MAX; i++) {
+      const p = pool[i];
+      if (!p.on) continue;
+      ctx.globalAlpha = qAlpha(p.life/p.max);
+      ctx.fillStyle = p.c;
+      const px = Math.round(p.x), py = Math.round(p.y), s = p.s;
+      if (p.k === 'plus') {
+        ctx.fillRect(px-s, py, 2*s+1, 1);
+        ctx.fillRect(px, py-s, 1, 2*s+1);
+      } else {
+        ctx.fillRect(px - (s>>1), py - (s>>1), s, s);
+      }
+    }
+    for (let i = 0; i < texts.length; i++) {
+      const t = texts[i];
+      ctx.globalAlpha = qAlpha(t.life/t.max);
+      ctx.drawImage(t.img, Math.round(t.x - t.img.width/2), Math.round(t.y));
+    }
+    ctx.globalAlpha = prev;
+  },
+
+  clear(){
+    for (let i = 0; i < MAX; i++) pool[i].on = false;
+    texts = [];
+    shakeAmp = 0;
+  },
+
+  shake(power){
+    if (reducedMotion()) return;
+    shakeAmp = Math.min(8, Math.max(shakeAmp, +power || 0));
+  },
+
+  // devolve sempre o mesmo objeto (sem alocar por quadro)
+  offset(){
+    const o = OFFSET;
+    if (shakeAmp < 0.5 || reducedMotion()) { o.x = 0; o.y = 0; return o; }
+    const a = hash(frame*2.1) * 2 - 1, b = hash(frame*3.7 + 11) * 2 - 1;
+    o.x = Math.round(a*shakeAmp); o.y = Math.round(b*shakeAmp);
+    return o;
+  }
+};
+DF.fx = fx;
+
+// ---------------------------------------------------------------- AUDIO
+const AudioCtor = window.AudioContext || window.webkitAudioContext;
+const MASTER_VOL = 0.55;
+const MUSIC_VOL = 0.5;
+const LOOK = 0.2;           // segundos de antecedencia do agendador
+let actx = null, master = null, muted = false, noiseBuf = null, sess = null;
+
+function ensure(){
+  if (actx) return true;
+  if (!AudioCtor) return false;
+  try {
+    const c = new AudioCtor();
+    const m = c.createGain();
+    m.gain.value = muted ? 0 : MASTER_VOL;
+    m.connect(c.destination);
+    actx = c; master = m;
+  } catch(e) { actx = null; master = null; }
+  return !!actx;
+}
+function resume(){
+  try {
+    if (actx && actx.state === 'suspended') {
+      const p = actx.resume();
+      if (p && p.catch) p.catch(()=>{});
+    }
+  } catch(e) {}
+}
+function getNoise(){
+  if (!noiseBuf) {
+    noiseBuf = actx.createBuffer(1, actx.sampleRate, actx.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i=0;i<d.length;i++) d[i] = Math.random()*2 - 1;
+  }
+  return noiseBuf;
+}
+
+// Oscilador com envelope curto (sem estalo). Nó se desconecta ao terminar.
+function osc(dest,type,f0,f1,t,dur,vol,set){
+  const o = actx.createOscillator(), g = actx.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(f0, t);
+  if (f1 && f1 !== f0) o.frequency.linearRampToValueAtTime(f1, t+dur);
+  const a = Math.min(0.008, dur*0.25);
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(vol, t+a);
+  g.gain.linearRampToValueAtTime(0, t+dur);
+  o.connect(g); g.connect(dest);
+  const rec = {o, g, set};
+  o.onended = ()=>{
+    if (set) set.delete(rec);
+    try { o.disconnect(); g.disconnect(); } catch(e) {}
+  };
+  if (set) set.add(rec);
+  o.start(t); o.stop(t+dur+0.03);
+}
+
+// Ruido com filtro (chiado, impacto). f1 opcional: varredura exponencial do filtro.
+function noise(dest,t,dur,vol,ftype,f0,f1,set){
+  const src = actx.createBufferSource();
+  src.buffer = getNoise();
+  const f = actx.createBiquadFilter();
+  f.type = ftype;
+  f.frequency.setValueAtTime(f0, t);
+  if (f1) f.frequency.exponentialRampToValueAtTime(f1, t+dur);
+  const g = actx.createGain();
+  const a = Math.min(0.005, dur*0.25);
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(vol, t+a);
+  g.gain.linearRampToValueAtTime(0, t+dur);
+  src.connect(f); f.connect(g); g.connect(dest);
+  const rec = {o: src, g, f, set};
+  src.onended = ()=>{
+    if (set) set.delete(rec);
+    try { src.disconnect(); f.disconnect(); g.disconnect(); } catch(e) {}
+  };
+  if (set) set.add(rec);
+  src.start(t, Math.random()*0.8);
+  src.stop(t+dur+0.03);
+}
+
+function arp(dest,type,notes,t,step,dur,vol){
+  notes.forEach((f,i)=> osc(dest,type,f,f,t+i*step,dur,vol,null));
+}
+
+const SFX = {
+  flap(t){
+    osc(master,'square',520,880,t,0.09,0.10,null);
+    noise(master,t,0.05,0.05,'highpass',2000,null,null);
+  },
+  coin(t){
+    osc(master,'square',988,988,t,0.07,0.11,null);
+    osc(master,'square',1319,1319,t+0.07,0.16,0.11,null);
+  },
+  score(t){ arp(master,'square',[660,880,1100],t,0.05,0.07,0.09); },
+  hit(t){
+    noise(master,t,0.3,0.18,'lowpass',1800,200,null);
+    osc(master,'square',240,70,t,0.28,0.14,null);
+  },
+  power(t){
+    osc(master,'triangle',300,1200,t,0.28,0.18,null);
+    arp(master,'square',[784,988,1175,1568],t+0.12,0.05,0.07);
+  },
+  break(t){
+    noise(master,t,0.22,0.2,'highpass',3000,800,null);
+    osc(master,'square',1800,400,t,0.2,0.08,null);
+  },
+  world(t){ arp(master,'triangle',[392,523,659,784,1046],t,0.09,0.14,0.16); },
+  start(t){
+    arp(master,'square',[523,659,784],t,0.08,0.12,0.10);
+    osc(master,'triangle',262,262,t,0.3,0.12,null);
+  },
+  record(t){
+    arp(master,'square',[660,660,880,660,990,1100],t,0.09,0.09,0.10);
+    osc(master,'triangle',330,495,t,0.6,0.14,null);
+  }
+};
+
+// Trilhas originais (semitons relativos a 'root'; -99 = pausa). 32 passos de 1/16 = 2 compassos.
+const R = -99;
+const WORLDS = [
+  // 0 jardim de dia: do maior, alegre
+  {root:60, bpm:128, wave:'square', bass:[0,7], kick:8, hat:1,
+   mel:[0,R,4,R, 7,R,9,7, 4,R,2,R, 0,R,R,R,  5,R,7,R, 9,R,12,R, 11,R,9,R, 7,R,4,R]},
+  // 1 por do sol: la menor, mais lenta e melancolica
+  {root:69, bpm:108, wave:'square', bass:[0,5], kick:8, hat:0.6,
+   mel:[7,R,R,8, 7,R,5,R, 3,R,R,R, 5,R,7,R,  8,R,R,7, 5,R,3,R, 0,R,R,R, 3,R,5,R]},
+  // 2 caverna: re dorio, espacada, com triangulo
+  {root:62, bpm:100, wave:'triangle', bass:[0,10], kick:16, hat:0.3,
+   mel:[0,R,3,R, 5,R,R,R, 7,R,9,R, 7,R,5,R, 3,R,R,R, 2,R,0,R, R,R,R,R, R,R,R,R]},
+  // 3 noite estrelada: mi menor, esparsa
+  {root:64, bpm:92, wave:'triangle', bass:[0,5], kick:16, hat:0,
+   mel:[12,R,R,R, 10,R,8,R, 7,R,5,R, 7,R,R,R, 8,R,R,R, 10,R,12,R, 8,R,R,R, 7,R,R,R]}
+];
+const midi = m => 440*Math.pow(2,(m-69)/12);
+
+function schedStep(s,t,step){
+  const w = s.w, p = step & 31, sd = 60/w.bpm/4;
+  const m = w.mel[p];
+  if (m > -50) { const f = midi(w.root+m); osc(s.bus,w.wave,f,f,t,sd*0.9,0.07,s.set); }
+  if (p%2 === 0) {
+    const f = midi(w.root-12+w.bass[p>=16 ? 1 : 0]);
+    osc(s.bus,'triangle',f,f,t,sd*1.8,0.18,s.set);
+  }
+  if (p%w.kick === 0) osc(s.bus,'triangle',150,45,t,0.12,0.35,s.set);
+  if (p%8 === 4) noise(s.bus,t,0.1,0.14,'highpass',1500,null,s.set);
+  if (w.hat > 0 && p%2 === 1) noise(s.bus,t,0.03,0.05*w.hat,'highpass',7000,null,s.set);
+}
+
+// Agendador: setInterval curto, agenda ate LOOK s a frente pelo relogio do AudioContext.
+function tick(s){
+  if (s.dead || !actx) return;
+  const now = actx.currentTime;
+  if (actx.state !== 'running') { s.nextT = now + 0.1; return; }
+  // aba parada: pula para o presente, sem tocar notas acumuladas
+  if (s.nextT < now) s.nextT = now + 0.03;
+  const sd = 60/s.w.bpm/4;
+  while (s.nextT < now + LOOK) {
+    if (!muted) schedStep(s, s.nextT, s.step); // mudo: nenhuma nota e criada
+    s.nextT += sd;
+    s.step++;
+  }
+}
+
+function stopMusic(fade){
+  const s = sess;
+  if (!s) return;
+  sess = null;
+  s.dead = true;
+  clearInterval(s.timer);
+  try {
+    const now = actx.currentTime;
+    s.bus.gain.cancelScheduledValues(now);
+    s.bus.gain.setValueAtTime(s.bus.gain.value, now);
+    s.bus.gain.setTargetAtTime(0, now, fade/3);
+  } catch(e) {}
+  setTimeout(()=>{
+    for (const r of Array.from(s.set)) { try { r.o.stop(); } catch(e) {} }
+    s.set.clear();
+    try { s.bus.disconnect(); } catch(e) {}
+  }, fade*1000 + 40);
+}
+
+const audio = {
+  unlock(){
+    try { ensure(); resume(); } catch(e) {}
+  },
+
+  play(name){
+    try {
+      if (!ensure() || muted) return;
+      const f = SFX[name];
+      if (!f) return;
+      resume();
+      f(actx.currentTime + 0.005);
+    } catch(e) {}
+  },
+
+  music(on,world){
+    try {
+      if (!ensure()) return;
+      if (!on) { stopMusic(0.06); return; }
+      resume();
+      const w = WORLDS[((world|0)%4 + 4) % 4];
+      stopMusic(0.04); // troca: a trilha antiga some antes da nova
+      const now = actx.currentTime;
+      const bus = actx.createGain();
+      bus.gain.setValueAtTime(0, now);
+      bus.gain.setTargetAtTime(MUSIC_VOL, now+0.05, 0.04);
+      bus.connect(master);
+      const s = {w, bus, set:new Set(), timer:0, dead:false, step:0, nextT: now+0.1};
+      sess = s;
+      s.timer = setInterval(()=>tick(s), 50);
+      tick(s);
+    } catch(e) {}
+  },
+
+  setMuted(b){
+    muted = !!b;
+    try {
+      if (!actx || !master) return;
+      const now = actx.currentTime;
+      master.gain.cancelScheduledValues(now);
+      master.gain.setValueAtTime(master.gain.value, now);
+      master.gain.setTargetAtTime(muted ? 0 : MASTER_VOL, now, 0.02); // rampa curta, sem estalo
+    } catch(e) {}
+  }
+};
+DF.audio = audio;
+})();

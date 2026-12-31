@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#6fc3e8">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="DragonFly">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>DragonFly</title>
+<meta name="claude:search" content="DragonFly é um jogo de celular de toque para voar, com visual de plataforma clássica. A pessoa toca na tela para o filhote de dragão subir e passar entre os canos, marcando pontos e ganhando medalhas. Lembra os jogos no estilo Flappy Bird.">
+<style>
+  html, body { margin:0; padding:0; height:100%; overflow:hidden; background:#6fc3e8; }
+  body { touch-action:none; user-select:none; -webkit-user-select:none; -webkit-tap-highlight-color:transparent; font-family:system-ui,sans-serif; }
+  #jogo { display:block; margin:0 auto; }
+  #som { position:fixed; right:calc(12px + env(safe-area-inset-right)); top:calc(12px + env(safe-area-inset-top));
+         min-width:72px; height:40px; border-radius:20px; border:1px solid #ffffff55; background:#00000055; color:#fff; font-size:14px; }
+</style>
+</head>
+<body>
+<canvas id="jogo" aria-label="Jogo DragonFly: toque na tela ou aperte espaço para voar"></canvas>
+<button id="som" type="button">Som: sim</button>
+<input id="nome" type="text" maxlength="12" autocomplete="off" aria-label="Seu nome no ranking" hidden style="position:fixed;left:50%;bottom:16px;transform:translateX(-50%);width:200px;height:40px;font-size:16px;text-align:center;border-radius:10px;border:2px solid #0b1026;z-index:5">
+<script src="js/world.js"></script>
+<script src="js/fx.js"></script>
+<script src="js/sprites.js"></script>
+<script src="js/dragon.js"></script>
+<script>
+"use strict";
+const tela = document.getElementById("jogo");
+const c = tela.getContext("2d");
+const botaoSom = document.getElementById("som");
+
+// Mundo lógico: largura fixa, altura acompanha o formato da tela
+const L = 360;
+let A = 640, escala = 1;
+const CHAO = 70;            // altura do chão
+const JOGO = 520;           // altura da faixa onde os vãos podem aparecer
+const GRAVIDADE = 1500, IMPULSO = -420, LARGURA_BAMBU = 58, DISTANCIA = 220, RAIO = 13;
+const CREDITOS_POR_CANO = 1;
+
+// ---------- Skins (só visual; sem efeito na jogabilidade) ----------
+const DRAGOES = {
+  roxo:    { nome: "Roxinho",   preco: 0,  corpo: "#9557d3", cauda: "#7b3fb5", asaT: "#b8452f", asaF: "#ff6f4d", chifre: "#ffb02e", barriga: "#ffe3a8" },
+  verde:   { nome: "Verdinho",  preco: 15, corpo: "#4fb86b", cauda: "#2f8a4a", asaT: "#2f7fb8", asaF: "#5fb7e8", chifre: "#f4e17a", barriga: "#fff3c4" },
+  dourado: { nome: "Dourado",   preco: 40, corpo: "#e0b13a", cauda: "#b8861f", asaT: "#7a3b12", asaF: "#c8642c", chifre: "#fff0a8", barriga: "#fffbe0" },
+  gelo:    { nome: "Gelado",    preco: 60, corpo: "#8fd8f2", cauda: "#5fb3d8", asaT: "#c7f0ff", asaF: "#f2fbff", chifre: "#ffffff", barriga: "#e8f8ff" },
+};
+const CENARIOS = {
+  dia:        { nome: "Dia de sol", mundo: 0,     preco: 0,  ceuA: "#5ab8e6", ceuB: "#c9f0f5", nuvem: "#ffffffdd", grama: "#8fd16a", chao: "#e3cf8a", chaoTopo: "#6fbf3a", bambuA: "#4f9a2a", bambuB: "#b5e655", bambuC: "#3c7a22", bambuLinha: "#254d18" },
+  entardecer: { nome: "Entardecer", mundo: 1,     preco: 20, ceuA: "#f7885e", ceuB: "#ffd9a0", nuvem: "#ffe2c4dd", grama: "#c7865a", chao: "#d9a766", chaoTopo: "#a96a3a", bambuA: "#7a4a20", bambuB: "#d7a25a", bambuC: "#5e3a18", bambuLinha: "#3b2410" },
+  noite:      { nome: "Noite estrelada", mundo: 3, preco: 35, ceuA: "#1b1f4a", ceuB: "#3a3f7a", nuvem: "#8b90c8aa", grama: "#2e5a4a", chao: "#4a4560", chaoTopo: "#2e8a6a", bambuA: "#1f5a4a", bambuB: "#5fd3b0", bambuC: "#154034", bambuLinha: "#0a2620", estrelas: true },
+  caverna:    { nome: "Caverna de cristal", preco: 45, mundo: 2, ceuA: "#2a2446", ceuB: "#4a3f6a", nuvem: "#5a5080aa", grama: "#4a4f6a", chao: "#4a4560", chaoTopo: "#7a6fa0", bambuA: "#2f6a7a", bambuB: "#8fe0e6", bambuC: "#1f4a58", bambuLinha: "#12303a" },
+  neve:       { nome: "Inverno",        preco: 50, ceuA: "#a9d8f0", ceuB: "#eef8ff", nuvem: "#ffffff", grama: "#f5fbff", chao: "#dfe9f0", chaoTopo: "#ffffff", bambuA: "#2e6b8a", bambuB: "#9ad8f2", bambuC: "#1f4f6a", bambuLinha: "#163a50" },
+};
+
+function guardar(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+function ler(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function lerJSON(k, padrao) { try { return JSON.parse(ler(k)) || padrao; } catch (e) { return padrao; } }
+
+let recorde = Number(ler("dragaozinho.recorde")) || 0;
+let mudo = ler("dragaozinho.mudo") === "1";
+let creditos = Number(ler("dragaozinho.creditos")) || 0;
+let donos = lerJSON("dragaozinho.donos", ["dragao:roxo", "cenario:dia"]);
+let equipado = lerJSON("dragaozinho.equipado", { dragao: "roxo", cenario: "dia" });
+let dragao, cenario;                 // visuais atuais
+let ultimoToque = -9, estado, ave, bambus, pontos, tempo = 0, fimEm = 0, creditosRodada = 0, voltarA = "inicio", abaLoja = "dragao";
+let botoes = [];
+let diag = ler("dragaozinho.diag") === "1";
+let diagToques = [], diagQuadroMax = 0, diagFps = 0, diagTratamento = 0, diagQuadros = [];
+document.addEventListener("touchmove", e => e.preventDefault(), { passive: false });
+document.addEventListener("gesturestart", e => e.preventDefault());
+document.addEventListener("contextmenu", e => e.preventDefault());
+let audioLiberado = false;
+let mini = null, miniCtx = null;
+let distancia = 0;
+let nome = ler("dragaozinho.nome") || "Jogador";
+let ranking = lerJSON("dragaozinho.ranking", []);
+const inputNome = document.getElementById("nome");
+
+const estrelas = Array.from({ length: 60 }, () => ({ x: Math.random() * L, y: Math.random(), r: Math.random() * 1.3 + .3 }));
+
+function possui(tipo, id) { return donos.includes(tipo + ":" + id); }
+function aplicarVisual() {
+  dragao = DRAGOES[equipado.dragao] || DRAGOES.roxo;
+  cenario = CENARIOS[equipado.cenario] || CENARIOS.dia;
+}
+aplicarVisual();
+
+function ajustar() {
+  const proporcao = Math.max(1.4, Math.min(2.3, innerHeight / innerWidth));
+  A = L * proporcao;
+  escala = Math.min(innerWidth / L, innerHeight / A);
+  const dpr = Math.min(devicePixelRatio || 1, 1.5);
+  tela.style.width = L * escala + "px";
+  tela.style.height = A * escala + "px";
+  tela.width = Math.round(L * escala * dpr);
+  tela.height = Math.round(A * escala * dpr);
+  c.setTransform(escala * dpr, 0, 0, escala * dpr, 0, 0);
+}
+
+function musicaJogo(on) {
+  if (!window.DF || !DF.audio) return;
+  if (on) DF.audio.music(true, cenario.mundo ?? 0);
+  else DF.audio.music(false);
+}
+
+function reiniciar() {
+  estado = "inicio";
+  ave = { x: 100, y: A * .45, v: 0 };
+  bambus = [];
+  pontos = 0;
+  creditosRodada = 0;
+  distancia = 0;
+}
+
+// ---------- Som ----------
+let audio;
+function bip(freq, dur, tipo = "sine", vol = .12) {
+  if (mudo) return;
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    audio.resume();
+    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
+    o.type = tipo;
+    o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(.001, t + dur);
+    o.connect(g).connect(audio.destination);
+    o.start(t); o.stop(t + dur);
+  } catch (e) {}
+}
+
+// ---------- Regras ----------
+function topoDaFaixa() { return (A - CHAO - JOGO) / 2; }
+
+function novoBambu(x) {
+  const vao = 140;  // vão sempre igual
+  const margem = 50;
+  const topo = Math.max(0, topoDaFaixa());
+  const centro = topo + margem + vao / 2 + Math.random() * (JOGO - 2 * margem - vao);
+  bambus.push({ x, cima: centro - vao / 2, baixo: centro + vao / 2, passou: false });
+}
+
+function tocar() {
+  if (estado === "loja" || estado === "ranking") return;
+  if (estado === "pausa") { estado = "voando"; musicaJogo(true); return; }
+  if (estado === "fim") { if (tempo - fimEm > .6) reiniciar(); return; }
+  if (estado === "inicio") { estado = "voando"; novoBambu(L + 80); musicaJogo(true); }
+  ave.v = IMPULSO;
+  ultimoToque = tempo;
+  bip(520, .09, "triangle");
+}
+
+function bater() {
+  if (estado !== "voando") return;
+  estado = "fim";
+  musicaJogo(false);
+  fimEm = tempo;
+  bip(130, .3, "sawtooth", .15);
+  if (pontos > recorde) { recorde = pontos; guardar("dragaozinho.recorde", recorde); }
+  if (pontos > 0) {
+    ranking.push({ nome, pontos });
+    ranking.sort((a, b) => b.pontos - a.pontos);
+    ranking = ranking.slice(0, 10);
+    guardar("dragaozinho.ranking", JSON.stringify(ranking));
+  }
+}
+
+function encosta(x, y, w, h) {
+  const px = Math.max(x, Math.min(ave.x, x + w));
+  const py = Math.max(y, Math.min(ave.y, y + h));
+  return (ave.x - px) ** 2 + (ave.y - py) ** 2 < (RAIO - 2) ** 2;
+}
+
+function passo(dt) {
+  tempo += dt;
+  if (estado === "inicio") { ave.y = A * .45 + Math.sin(tempo * 3) * 8; return; }
+  if (estado === "pausa" || estado === "loja" || estado === "ranking") return;
+
+  ave.v = Math.min(ave.v + GRAVIDADE * dt, 620);
+  ave.y += ave.v * dt;
+  if (ave.y < RAIO) { ave.y = RAIO; ave.v = 0; }
+  const solo = A - CHAO - RAIO;
+  if (ave.y >= solo) { ave.y = solo; if (estado === "voando") bater(); return; }
+  if (estado !== "voando") return;
+
+  const vel = 150;
+  distancia += vel * dt;
+  for (const b of bambus) {
+    b.x -= vel * dt;
+    if (!b.passou && b.x + LARGURA_BAMBU < ave.x) {
+      b.passou = true;
+      pontos++;
+      creditos += CREDITOS_POR_CANO;
+      creditosRodada += CREDITOS_POR_CANO;
+      guardar("dragaozinho.creditos", String(creditos));
+      bip(880, .15);
+    }
+    if (encosta(b.x, -50, LARGURA_BAMBU, b.cima + 50) || encosta(b.x, b.baixo, LARGURA_BAMBU, A)) bater();
+  }
+  if (bambus.length && bambus[0].x < -LARGURA_BAMBU - 10) bambus.shift();
+  const ultimo = bambus[bambus.length - 1];
+  if (ultimo && ultimo.x < L - DISTANCIA) novoBambu(ultimo.x + DISTANCIA);
+}
+
+// ---------- Loja ----------
+function abrirLoja() { voltarA = estado; estado = "loja"; musicaJogo(false); }
+
+function comprar(tipo, id) {
+  const it = (tipo === "dragao" ? DRAGOES : CENARIOS)[id];
+  if (!possui(tipo, id)) {
+    if (creditos < it.preco) { bip(180, .2, "square", .08); return; }
+    creditos -= it.preco;
+    donos.push(tipo + ":" + id);
+    guardar("dragaozinho.creditos", String(creditos));
+    guardar("dragaozinho.donos", JSON.stringify(donos));
+  }
+  equipado[tipo] = id;
+  guardar("dragaozinho.equipado", JSON.stringify(equipado));
+  aplicarVisual();
+  bip(660, .1, "triangle");
+}
+
+// ---------- Ranking (no aparelho) ----------
+function abrirRanking() { voltarA = estado; estado = "ranking"; musicaJogo(false); }
+function fecharRanking() { inputNome.hidden = true; inputNome.blur(); estado = voltarA; }
+function mostrarNome() { inputNome.hidden = false; inputNome.value = nome; inputNome.focus(); }
+inputNome.addEventListener("change", () => {
+  nome = inputNome.value.trim().slice(0, 12) || "Jogador";
+  guardar("dragaozinho.nome", nome);
+  inputNome.hidden = true;
+});
+
+// ---------- Desenho ----------
+function circulo(x, y, r, cor) { c.fillStyle = cor; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
+
+function bambu(x, y, h, pontaEmBaixo) {
+  if (h <= 0) return;
+  const W = LARGURA_BAMBU;
+  const g = c.createLinearGradient(x, 0, x + W, 0);
+  g.addColorStop(0, cenario.bambuA); g.addColorStop(.35, cenario.bambuB); g.addColorStop(1, cenario.bambuC);
+  c.fillStyle = g; c.fillRect(x, y, W, h);
+  c.fillStyle = "#ffffff44"; c.fillRect(x + 9, y, 3, h);                          // brilho liso
+  c.strokeStyle = cenario.bambuLinha; c.lineWidth = 3; c.strokeRect(x, y, W, h);
+  const boca = pontaEmBaixo ? y + h - 24 : y;
+  const gb = c.createLinearGradient(x - 5, 0, x + W + 5, 0);
+  gb.addColorStop(0, cenario.bambuA); gb.addColorStop(.35, cenario.bambuB); gb.addColorStop(1, cenario.bambuC);
+  c.fillStyle = gb; c.fillRect(x - 5, boca, W + 10, 24);
+  c.fillStyle = "#ffffff66"; c.fillRect(x - 1, boca + 4, 4, 16);
+  c.strokeRect(x - 5, boca, W + 10, 24);
+}
+
+function medalha() {
+  const m = pontos >= 40 ? ["#dff6ff", "Platina"] : pontos >= 30 ? ["#ffd23f", "Ouro"]
+          : pontos >= 20 ? ["#d9dee3", "Prata"] : pontos >= 10 ? ["#d08a4e", "Bronze"] : null;
+  if (!m) return;
+  circulo(L / 2, A * .3 + 122, 26, m[0]);
+  texto(m[1], A * .3 + 172, 18, m[0]);
+}
+
+function texto(t, y, tam, cor = "#fff", x = L / 2, alinhar = "center", contorno = true) {
+  c.font = `800 ${tam}px system-ui,sans-serif`;
+  c.textAlign = alinhar;
+  if (contorno) {
+    c.lineWidth = tam / 7; c.lineJoin = "round";
+    c.strokeStyle = "#0b1026";
+    c.strokeText(t, x, y);
+  }
+  c.fillStyle = cor;
+  c.fillText(t, x, y);
+}
+
+function botao(txt, x, y, w, h, acao, cor = "#ffe14d") {
+  c.fillStyle = cor; c.fillRect(x, y, w, h);
+  c.strokeStyle = "#0b1026"; c.lineWidth = 3; c.strokeRect(x, y, w, h);
+  texto(txt, y + h * .68, 18, "#0b1026", x + w / 2, "center", false);
+  botoes.push({ x, y, w, h, acao });
+}
+
+function desenharDragao() {
+  const d = dragao;
+  if (d.df && window.DF && DF.sprites && DF.sprites.hero) {
+    const estadoAsa = estado === "fim" ? "dead" : tempo - ultimoToque < .3 ? "flap" : "fly";
+    c.save();
+    c.translate(ave.x, ave.y);
+    c.scale(1.3, 1.3);
+    DF.sprites.hero(c, 0, 0, Math.max(-.4, Math.min(1.2, ave.v / 500)), tempo, estadoAsa);
+    c.restore();
+    return;
+  }
+  c.save();
+  c.translate(ave.x, ave.y);
+  c.rotate(Math.max(-.4, Math.min(1.2, ave.v / 500)));
+  const forma = (cor, pontos_) => { c.fillStyle = cor; c.beginPath(); pontos_.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); c.fill(); };
+  const asa = estado === "fim" ? 4 : Math.sin(tempo * 18) * 9;
+  forma(d.asaT, [[-2, -6], [-20, -18 + asa], [-13, -8 + asa / 2], [-18, -3 + asa / 2], [-6, 0]]);  // asa de trás
+  c.strokeStyle = d.cauda; c.lineWidth = 6; c.lineCap = "round";
+  c.beginPath(); c.moveTo(-8, 6); c.quadraticCurveTo(-22, 14, -25, 2); c.stroke();                   // rabo
+  forma(d.chifre, [[-28, 5], [-25, -6], [-21, 4]]);
+  circulo(-2, 3, 12, d.corpo);                                   // corpo
+  circulo(0, 7, 7, d.barriga);                                   // barriga
+  forma(d.chifre, [[3, -14], [2, -23], [9, -15]]);               // chifres
+  forma(d.chifre, [[10, -15], [14, -23], [16, -12]]);
+  circulo(9, -5, 11, d.corpo);                                   // cabeça
+  circulo(17, -1, 6.5, d.corpo);                                 // focinho
+  circulo(20, -3, 1.3, "#3d1a63");                               // narina
+  circulo(9, -8, 4.5, "#fff"); circulo(10.5, -8, 2.6, "#111"); circulo(11.3, -9, .9, "#fff");
+  forma(d.asaF, [[-4, 0], [-19, -10 - asa], [-12, 1 - asa / 2], [-13, 7 - asa / 3], [1, 5]]);     // asa da frente
+  c.restore();
+}
+
+function desenharMundo() {
+  const cen = cenario;
+  const k = (A - CHAO) / 208;                       // escala uniforme: nada fica esticado
+  const sw = Math.ceil(L / k) + 1, sh = Math.ceil(A / k) + 1;
+  if (!mini) { mini = document.createElement("canvas"); miniCtx = mini.getContext("2d"); }
+  if (mini.width !== sw || mini.height !== sh) { mini.width = sw; mini.height = sh; }
+  miniCtx.imageSmoothingEnabled = false;
+  miniCtx.clearRect(0, 0, sw, sh);
+  DF.world.draw(miniCtx, sw, distancia / k, tempo, cen.mundo);
+  DF.world.ground(miniCtx, sw, distancia / k, tempo, cen.mundo);
+  c.imageSmoothingEnabled = false;
+  c.drawImage(mini, 0, 0, sw, sh, 0, 0, sw * k, sh * k);
+}
+
+function cena() {
+  const cen = cenario;
+  if (cen.mundo !== undefined && window.DF && DF.world) {
+    desenharMundo();
+  } else {
+    const ceu = c.createLinearGradient(0, 0, 0, A);
+    ceu.addColorStop(0, cen.ceuA); ceu.addColorStop(1, cen.ceuB);
+    c.fillStyle = ceu; c.fillRect(0, 0, L, A);
+    if (cen.estrelas) for (const s of estrelas) circulo(s.x, s.y * A * .6, s.r, "#ffffffcc");
+    for (const [x, y] of [[60, .16], [250, .28], [150, .08]]) {
+      circulo(x, A * y, 20, cen.nuvem); circulo(x + 22, A * y - 10, 26, cen.nuvem); circulo(x + 48, A * y, 19, cen.nuvem);
+    }
+    for (let x = 0; x <= L; x += 40) circulo(x, A - CHAO, 46 + (x % 120) / 6, cen.grama);
+    c.fillStyle = cen.chao; c.fillRect(0, A - CHAO, L, CHAO);
+    c.fillStyle = cen.chaoTopo; c.fillRect(0, A - CHAO, L, 8);
+    const desloca = estado === "fim" || estado === "pausa" || estado === "loja" || estado === "ranking" ? 0 : (tempo * 140) % 24;
+    for (let x = -desloca; x < L; x += 24) c.fillRect(x, A - CHAO + 8, 4, 10);
+  }
+  for (const b of bambus) {
+    bambu(b.x, 0, b.cima, true);
+    bambu(b.x, b.baixo, A - CHAO - b.baixo, false);
+  }
+  desenharDragao();
+}
+
+function desenharLoja() {
+  c.fillStyle = "#0b1026cc"; c.fillRect(0, 0, L, A);
+  texto("Loja", A * .12, 40, "#ffe14d");
+  texto("Créditos: " + creditos + "  ·  cada cano dá " + CREDITOS_POR_CANO, A * .12 + 30, 16);
+  const largura = 150;
+  botao("Dragão", L / 2 - largura - 8, A * .2, largura, 36, () => { abaLoja = "dragao"; }, abaLoja === "dragao" ? "#ffe14d" : "#ffffffdd");
+  botao("Cenário", L / 2 + 8, A * .2, largura, 36, () => { abaLoja = "cenario"; }, abaLoja === "cenario" ? "#ffe14d" : "#ffffffdd");
+
+  const tipo = abaLoja;
+  const itens = tipo === "dragao" ? DRAGOES : CENARIOS;
+  let y = A * .28;
+  for (const id of Object.keys(itens)) {
+    const it = itens[id];
+    c.fillStyle = "#ffffffee"; c.fillRect(30, y, 300, 50);
+    texto(it.nome, y + 31, 17, "#1b1238", 46, "left", false);
+    const dono = possui(tipo, id), usando = equipado[tipo] === id;
+    const rotulo = usando ? "Equipado" : dono ? "Usar" : "Comprar " + it.preco;
+    const cor = usando ? "#c9d1db" : dono ? "#b5e655" : creditos >= it.preco ? "#ffe14d" : "#f0a0a0";
+    botao(rotulo, 196, y + 10, 118, 30, () => comprar(tipo, id), cor);
+    y += 56;
+  }
+  botao("Voltar", (L - 160) / 2, A - 70, 160, 44, () => { estado = voltarA; }, "#ffb4a2");
+}
+
+function desenharRanking() {
+  c.fillStyle = "#0b1026cc"; c.fillRect(0, 0, L, A);
+  texto("Ranking", A * .12, 40, "#ffe14d");
+  texto("Jogador: " + nome, A * .12 + 30, 16);
+  if (!ranking.length) texto("Jogue para entrar no ranking", A * .45, 18);
+  ranking.forEach((r, i) => {
+    const y = A * .2 + i * 26;
+    texto((i + 1) + ".  " + r.nome, y + 18, 16, "#ffffff", 30, "left");
+    texto(String(r.pontos), y + 18, 16, "#ffe14d", 330, "right");
+  });
+  botao("Mudar nome", (L - 160) / 2, A - 124, 160, 36, mostrarNome, "#ffffffdd");
+  botao("Voltar", (L - 160) / 2, A - 70, 160, 44, fecharRanking, "#ffb4a2");
+}
+
+function desenhar() {
+  botoes = [];
+  cena();
+  if (diag) {
+    c.fillStyle = "#000000aa"; c.fillRect(0, 0, 150, 52);
+    texto("quadros/s " + diagFps, 16, 13, "#ffffff", 8, "left", false);
+    texto("desenho ms " + diagQuadroMax.toFixed(1), 32, 13, "#ffffff", 8, "left", false);
+    texto("toque ms " + diagTratamento.toFixed(1), 48, 13, "#ffffff", 8, "left", false);
+  }
+  if (estado === "loja") { desenharLoja(); return; }
+  if (estado === "ranking") { desenharRanking(); return; }
+  if (estado === "inicio") {
+    texto("DragonFly", A * .25, 46, "#ffe14d");
+    texto("Toque para voar", A * .6, 22);
+    if (recorde) texto("Recorde: " + recorde, A * .6 + 34, 17);
+    texto("Créditos: " + creditos, A * .6 + 62, 17, "#ffe14d");
+    botao("Loja", L / 2 - 164, A * .6 + 80, 156, 44, abrirLoja);
+    botao("Ranking", L / 2 + 8, A * .6 + 80, 156, 44, abrirRanking);
+  } else {
+    texto(String(pontos), 90, 52);
+  }
+  if (estado === "pausa") texto("Pausado — toque", A * .4, 26);
+  if (estado === "fim") {
+    medalha(); texto("Fim de voo", A * .3, 38, "#ffb4a2");
+    texto("Pontos: " + pontos + "  ·  Créditos +" + creditosRodada, A * .3 + 46, 20);
+    texto("Recorde: " + recorde, A * .3 + 80, 24, "#eaff4f");
+    if (tempo - fimEm > .6) {
+      texto("Toque para tentar de novo", A * .65, 19);
+      botao("Loja", L / 2 - 158, A * .65 + 26, 150, 40, abrirLoja);
+      botao("Ranking", L / 2 + 8, A * .65 + 26, 150, 40, abrirRanking);
+    }
+  }
+}
+
+// ---------- Controles e laço ----------
+function pontoNaTela(e) {
+  const r = tela.getBoundingClientRect();
+  return { x: (e.clientX - r.left) * L / r.width, y: (e.clientY - r.top) * A / r.height };
+}
+addEventListener("pointerdown", e => {
+  if (e.target === botaoSom || e.target === inputNome) return;
+  const t0 = performance.now();
+  e.preventDefault();
+  const pc = pontoNaTela(e);
+  if (pc.x < 60 && pc.y < 60) {
+    diagToques.push(t0);
+    diagToques = diagToques.filter(t => t0 - t < 2000);
+    if (diagToques.length >= 5) { diag = !diag; guardar("dragaozinho.diag", diag ? "1" : "0"); diagToques = []; }
+  }
+  if (!audioLiberado && window.DF && DF.audio) { DF.audio.unlock(); audioLiberado = true; }
+  const p = pontoNaTela(e);
+  const b = botoes.find(b => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h);
+  if (b) b.acao(); else tocar();
+  diagTratamento = performance.now() - t0;
+});
+addEventListener("keydown", e => {
+  if ((e.code === "Space" || e.code === "ArrowUp") && e.target !== botaoSom && e.target !== inputNome) { e.preventDefault(); if (!e.repeat) tocar(); }
+});
+function mostrarSom() { botaoSom.textContent = mudo ? "Som: não" : "Som: sim"; }
+botaoSom.addEventListener("click", () => { mudo = !mudo; if (window.DF && DF.audio) DF.audio.setMuted(mudo); if (mudo) musicaJogo(false); else if (estado === "voando") musicaJogo(true); guardar("dragaozinho.mudo", mudo ? "1" : "0"); mostrarSom(); botaoSom.blur(); });
+function pausar() { if (estado === "voando") { estado = "pausa"; musicaJogo(false); } }
+document.addEventListener("visibilitychange", () => { if (document.hidden) pausar(); });
+addEventListener("resize", () => { ajustar(); if (estado === "inicio") reiniciar(); else pausar(); });
+
+mostrarSom();
+if (window.DF && DF.audio) DF.audio.setMuted(mudo);
+ajustar();
+reiniciar();
+
+// mantém a partida quando a página é atualizada
+window.claude?.hot?.snapshot(() => ({ estado, ave, bambus, pontos, tempo, fimEm }));
+function retomar(d) {
+  if (d && d.ave) {
+    ({ estado, ave, bambus, pontos, tempo, fimEm } = d);
+    if (estado === "loja" || estado === "ranking") estado = "inicio";
+    pausar();
+  }
+}
+if (window.claude?.hot?.ready) window.claude.hot.ready(retomar); else retomar(window.claude?.hot?.data);
+
+const PASSO = 1 / 120;
+let antes = performance.now(), sobra = 0;
+let ultimoDesenho = 0;
+const INTERVALO_DESENHO = 1000 / 30;   // desenho limitado a 30 quadros por segundo; a física segue no passo fixo
+function quadro(agora) {
+  sobra += Math.min(.1, (agora - antes) / 1000);
+  antes = agora;
+  while (sobra >= PASSO) { passo(PASSO); sobra -= PASSO; }
+  diagQuadros.push(agora); diagQuadros = diagQuadros.filter(t => agora - t < 1000);
+  diagFps = diagQuadros.length;
+  if (agora - ultimoDesenho >= INTERVALO_DESENHO - 1) { const t1 = performance.now(); desenhar(); ultimoDesenho = agora; diagQuadroMax = Math.max(diagQuadroMax * .95, performance.now() - t1); }
+  requestAnimationFrame(quadro);
+}
+requestAnimationFrame(quadro);
+</script>
+<script>
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
+
