@@ -17,12 +17,12 @@
   body { touch-action:none; user-select:none; -webkit-user-select:none; -webkit-tap-highlight-color:transparent; font-family:system-ui,sans-serif; }
   #jogo { display:block; margin:0 auto; }
   #som { position:fixed; right:calc(12px + env(safe-area-inset-right)); top:calc(12px + env(safe-area-inset-top));
-         min-width:72px; height:40px; border-radius:20px; border:1px solid #ffffff55; background:#00000055; color:#fff; font-size:14px; }
+         width:44px; height:44px; padding:0; display:flex; align-items:center; justify-content:center; border-radius:22px; border:1px solid #ffffff55; background:#00000055; color:#fff; }
 </style>
 </head>
 <body>
 <canvas id="jogo" aria-label="Jogo DragonFly: toque na tela ou aperte espaço para voar"></canvas>
-<button id="som" type="button">Som: sim</button>
+<button id="som" type="button" aria-label="Configurações" title="Configurações"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/><circle cx="12" cy="12" r="7.5" stroke-dasharray="3 2.2"/></svg></button>
 <input id="nome" type="text" maxlength="12" autocomplete="off" aria-label="Seu nome no ranking" hidden style="position:fixed;left:50%;bottom:16px;transform:translateX(-50%);width:200px;height:40px;font-size:16px;text-align:center;border-radius:10px;border:2px solid #0b1026;z-index:5">
 <script src="js/world.js"></script>
 <script src="js/fx.js"></script>
@@ -503,7 +503,7 @@ addEventListener("pointerdown", e => {
 addEventListener("keydown", e => {
   if ((e.code === "Space" || e.code === "ArrowUp") && e.target !== botaoSom && e.target !== inputNome) { e.preventDefault(); if (!e.repeat) tocar(); }
 });
-function mostrarSom() { botaoSom.textContent = "Configurações"; }
+function mostrarSom() {}   // o botão agora é só o ícone de engrenagem
 function abrirConfig() {
   if (estado === "config") return;
   voltarA = estado; estado = "config";
@@ -555,7 +555,7 @@ if (window.claude?.hot?.ready) window.claude.hot.ready(retomar); else retomar(wi
 const PASSO = 1 / 120;
 let antes = performance.now(), sobra = 0;
 let ultimoDesenho = 0;
-const VERSAO_JOGO = 'v8';
+const VERSAO_JOGO = 'v9';
 const INTERVALO_DESENHO = 0;   // sem limite: desenha a cada quadro da tela (60 ou mais); a física segue no passo fixo
 function quadro(agora) {
   sobra += Math.min(.1, (agora - antes) / 1000);
