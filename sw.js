@@ -1,5 +1,5 @@
 // DragonFly: funciona sem internet depois da primeira abertura.
-const VERSAO = 'dragonfly-web-v12';
+const VERSAO = 'dragonfly-web-v13';
 const ARQUIVOS = [
   './',
   './index.html',

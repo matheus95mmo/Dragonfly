@@ -80,13 +80,68 @@ document.addEventListener("contextmenu", e => e.preventDefault());
 let audioLiberado = false;
 let mini = null, miniCtx = null;
 let distancia = 0;
-let nome = ler("dragaozinho.nome") || "Jogador";
-let ranking = lerJSON("dragaozinho.ranking", []);
+// ---------- Jogadores (vários no mesmo aparelho) ----------
+const normNome = t => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+const limparNome = t => String(t || "").replace(/\s+/g, " ").trim().slice(0, 12) || "Jogador";
+const novoId = () => "j" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+let jogadores = lerJSON("dragaozinho.jogadores", null);   // [{id, nome}]
+let jogadorId = ler("dragaozinho.jogadorId");
+let ranking = lerJSON("dragaozinho.ranking", []);          // [{id, nome, pontos}], uma linha por jogador
+if (!Array.isArray(jogadores)) {   // primeira vez com esta versão: aproveita o nome salvo e as linhas antigas
+  jogadores = [];
+  const antigo = ler("dragaozinho.nome");
+  if (antigo && antigo.trim()) { jogadores.push({ id: novoId(), nome: limparNome(antigo) }); jogadorId = jogadores[0].id; }
+  ranking = (Array.isArray(ranking) ? ranking : []).filter(r => r && typeof r.pontos === "number").map(r => {
+    if (r.id) return r;
+    const n = limparNome(r.nome);
+    if (normNome(n) === "jogador") return { id: jogadorId || "pendente", nome: n, pontos: r.pontos };   // "Jogador" vai para o jogador atual
+    let j = jogadores.find(j => normNome(j.nome) === normNome(n));
+    if (!j) { j = { id: novoId(), nome: n }; jogadores.push(j); }
+    return { id: j.id, nome: n, pontos: r.pontos };
+  });
+}
+let jogador = jogadores.find(j => j.id === jogadorId) || null;
+let nome = jogador ? jogador.nome : "Jogador";
+let pedindoNome = !jogador;          // sem jogador salvo: pede o nome antes da primeira partida
+let modoNome = "primeiro";           // "primeiro" | "novo" | "renomear"
+let avisoNome = "";
+let voltarJog = "inicio";
+// Uma linha por jogador, com o maior resultado; junta linhas repetidas.
+function consolidar(lista) {
+  const porId = new Map();
+  for (const r of lista) {
+    if (!r || typeof r.pontos !== "number") continue;
+    const atual = porId.get(r.id);
+    if (atual) atual.pontos = Math.max(atual.pontos, r.pontos);
+    else {
+      const j = jogadores.find(j => j.id === r.id);
+      porId.set(r.id, { id: r.id, nome: j ? j.nome : limparNome(r.nome), pontos: r.pontos });
+    }
+  }
+  return [...porId.values()].sort((x, y) => y.pontos - x.pontos).slice(0, 10);
+}
+function salvarTudo() {
+  if (jogadorId) {
+    const todos = lerJSON("dragaozinho.dados", {});
+    todos[jogadorId] = { creditos, donos, equipado, recorde };
+    guardar("dragaozinho.dados", JSON.stringify(todos));
+  }
+  guardar("dragaozinho.jogadores", JSON.stringify(jogadores));
+  guardar("dragaozinho.jogadorId", jogadorId || "");
+  guardar("dragaozinho.nome", nome);
+  guardar("dragaozinho.ranking", JSON.stringify(ranking));
+}
+ranking = consolidar(ranking);
+salvarTudo();
 const inputNome = document.getElementById("nome");
 
 const estrelas = Array.from({ length: 60 }, () => ({ x: Math.random() * L, y: Math.random(), r: Math.random() * 1.3 + .3 }));
 
-function possui(tipo, id) { return donos.includes(tipo + ":" + id); }
+// Administrador (todas as skins, personagens e cenários liberados): comparação por hash do nome normalizado.
+const ADMIN_HASH = 3630263654;
+function hashNome(t) { let h = 0x811c9dc5; for (const ch of t) { h ^= ch.charCodeAt(0); h = Math.imul(h, 0x01000193) >>> 0; } return h >>> 0; }
+function ehAdmin() { return !!jogadorId && hashNome(normNome(nome)) === ADMIN_HASH; }
+function possui(tipo, id) { return ehAdmin() || donos.includes(tipo + ":" + id); }
 function aplicarVisual() {
   dragao = DRAGOES[equipado.dragao] || DRAGOES.roxo;
   cenario = CENARIOS[equipado.cenario] || CENARIOS.dia;
@@ -149,7 +204,7 @@ function novoBambu(x) {
 }
 
 function tocar() {
-  if (estado === "loja" || estado === "ranking" || estado === "config") return;
+  if (pedindoNome || estado === "loja" || estado === "ranking" || estado === "config" || estado === "jogadores") return;
   if (estado === "pausa") { estado = "voando"; musicaJogo(true); return; }
   if (estado === "fim") { if (tempo - fimEm > .6) reiniciar(); return; }
   if (estado === "inicio") { estado = "voando"; novoBambu(L + 80); musicaJogo(true); }
@@ -164,12 +219,13 @@ function bater() {
   musicaJogo(false);
   fimEm = tempo;
   bip(130, .3, "sawtooth", .15);
-  if (pontos > recorde) { recorde = pontos; guardar("dragaozinho.recorde", recorde); }
+  if (pontos > recorde) { recorde = pontos; salvarTudo(); }
   if (pontos > 0) {
-    ranking.push({ nome, pontos });
-    ranking.sort((a, b) => b.pontos - a.pontos);
-    ranking = ranking.slice(0, 10);
-    guardar("dragaozinho.ranking", JSON.stringify(ranking));
+    const meu = ranking.find(r => r.id === jogadorId);
+    if (meu) { meu.nome = nome; meu.pontos = Math.max(meu.pontos, pontos); }
+    else ranking.push({ id: jogadorId, nome, pontos });
+    ranking = consolidar(ranking);
+    salvarTudo();
   }
 }
 
@@ -183,7 +239,7 @@ function passo(dt) {
   ave.py = ave.y; for (const b of bambus) b.px = b.x;   // posição anterior, para suavizar o desenho
   tempo += dt;
   if (estado === "inicio") { ave.y = A * .45 + Math.sin(tempo * 3) * 8; return; }
-  if (estado === "pausa" || estado === "loja" || estado === "ranking" || estado === "config") return;
+  if (estado === "pausa" || estado === "loja" || estado === "ranking" || estado === "config" || estado === "jogadores") return;
 
   ave.v = Math.min(ave.v + GRAVIDADE * dt, 620);
   ave.y += ave.v * dt;
@@ -201,7 +257,7 @@ function passo(dt) {
       pontos++;
       creditos += CREDITOS_POR_CANO;
       creditosRodada += CREDITOS_POR_CANO;
-      guardar("dragaozinho.creditos", String(creditos));
+      salvarTudo();
       bip(880, .15);
     }
     if (encosta(b.x, -50, LARGURA_BAMBU, b.cima + 50) || encosta(b.x, b.baixo, LARGURA_BAMBU, A)) bater();
@@ -220,11 +276,10 @@ function comprar(tipo, id) {
     if (creditos < it.preco) { bip(180, .2, "square", .08); return; }
     creditos -= it.preco;
     donos.push(tipo + ":" + id);
-    guardar("dragaozinho.creditos", String(creditos));
-    guardar("dragaozinho.donos", JSON.stringify(donos));
+    salvarTudo();
   }
   equipado[tipo] = id;
-  guardar("dragaozinho.equipado", JSON.stringify(equipado));
+  salvarTudo();
   aplicarVisual();
   bip(660, .1, "triangle");
 }
@@ -232,12 +287,80 @@ function comprar(tipo, id) {
 // ---------- Ranking (no aparelho) ----------
 function abrirRanking() { voltarA = estado; estado = "ranking"; musicaJogo(false); }
 function fecharRanking() { inputNome.hidden = true; inputNome.blur(); estado = voltarA; }
-function mostrarNome() { inputNome.hidden = false; inputNome.value = nome; inputNome.focus(); }
+function escolherJogador(digitado) {
+  const n = limparNome(digitado);
+  const existente = jogadores.find(j => normNome(j.nome) === normNome(n));
+  if (existente) { selecionarJogador(existente); return existente; }
+  const novo = { id: novoId(), nome: n };
+  jogadores.push(novo);
+  ranking.forEach(r => { if (r.id === "pendente") r.id = novo.id; });   // linhas de "Jogador" antigas entram neste jogador
+  ranking = consolidar(ranking);
+  selecionarJogador(novo);
+  return novo;
+}
+function selecionarJogador(j) {
+  if (jogadorId && jogadorId !== j.id) salvarTudo();          // guarda o jogador que estava jogando
+  const todos = lerJSON("dragaozinho.dados", {});
+  if (todos[j.id]) ({ creditos, donos, equipado, recorde } = todos[j.id]);
+  else if (Object.keys(todos).length) {                       // jogador novo: começa do zero
+    creditos = 0; recorde = 0; donos = ["dragao:roxo", "cenario:dia"]; equipado = { dragao: "roxo", cenario: "dia" };
+  }
+  // se ainda não há dados salvos, o primeiro jogador fica com o que já existia no aparelho
+  jogadorId = j.id; nome = j.nome; pedindoNome = false;
+  aplicarVisual();
+  salvarTudo();
+}
+function renomearJogador(digitado) {
+  const j = jogadores.find(x => x.id === jogadorId);
+  const n = limparNome(digitado);
+  if (!j) return;
+  if (jogadores.some(o => o !== j && normNome(o.nome) === normNome(n))) { avisoNome = "Esse nome já existe"; return; }
+  j.nome = n; nome = n; avisoNome = "";
+  ranking.forEach(r => { if (r.id === j.id) r.nome = n; });
+  salvarTudo();
+}
+function abrirCaixaNome(valor) { inputNome.value = valor; inputNome.hidden = false; inputNome.focus(); }
+function abrirJogadores() { voltarJog = estado; estado = "jogadores"; avisoNome = ""; modoNome = "novo"; inputNome.hidden = true; }
+function fecharJogadores() { inputNome.hidden = true; inputNome.blur(); botoes = []; estado = voltarJog; }
 inputNome.addEventListener("change", () => {
-  nome = inputNome.value.trim().slice(0, 12) || "Jogador";
-  guardar("dragaozinho.nome", nome);
-  inputNome.hidden = true;
+  const v = inputNome.value;
+  if (!v.trim() && modoNome === "primeiro") return;   // primeira vez: mantém a caixa aberta
+  inputNome.value = "";
+  if (v.trim()) { if (modoNome === "renomear") renomearJogador(v); else escolherJogador(v); }
+  inputNome.hidden = true; inputNome.blur();
 });
+inputNome.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); inputNome.blur(); } });
+if (pedindoNome) inputNome.hidden = false;
+
+function desenharPedirNome() {
+  c.fillStyle = "#0b1026cc"; c.fillRect(0, 0, L, A);
+  texto("Bem-vindo!", A * .3, 36, "#ffe14d");
+  texto("Qual é o seu nome?", A * .3 + 40, 20);
+  texto("Ele fica salvo neste aparelho.", A * .3 + 66, 13, "#ffffffdd");
+  texto("Digite na caixa de baixo.", A * .3 + 86, 13, "#ffffffdd");
+  if (avisoNome) texto(avisoNome, A * .3 + 106, 13, "#ffb4a2");
+  botao("Começar", (L - 180) / 2, A * .3 + 126, 180, 48, () => {
+    if (!pedindoNome) return;
+    if (inputNome.value.trim()) { escolherJogador(inputNome.value); inputNome.value = ""; inputNome.hidden = true; inputNome.blur(); }
+    else { avisoNome = "Digite seu nome na caixa de baixo"; inputNome.focus(); }
+  });
+}
+
+function desenharJogadores() {
+  c.fillStyle = "#0b1026cc"; c.fillRect(0, 0, L, A);
+  texto("Jogadores", A * .12, 36, "#ffe14d");
+  texto("Toque em um nome para jogar com ele.", A * .12 + 34, 13, "#ffffffdd");
+  jogadores.slice(0, 6).forEach((j, i) => {
+    const atual = j.id === jogadorId;
+    botao((atual ? "• " : "") + j.nome, (L - 220) / 2, A * .2 + i * 44, 220, 36,
+      () => { selecionarJogador(j); fecharJogadores(); }, atual ? "#ffe14d" : "#ffffffdd");
+  });
+  const y = A * .2 + Math.min(jogadores.length, 6) * 44 + 12;
+  botao("Novo ou outro nome", (L - 220) / 2, y, 220, 40, () => { modoNome = "novo"; avisoNome = ""; abrirCaixaNome(""); }, "#ffffffdd");
+  botao("Renomear este jogador", (L - 220) / 2, y + 50, 220, 40, () => { modoNome = "renomear"; avisoNome = ""; abrirCaixaNome(nome); }, "#ffffffdd");
+  if (avisoNome) texto(avisoNome, y + 110, 14, "#ffb4a2");
+  botao("Voltar", (L - 160) / 2, A - 70, 160, 44, fecharJogadores, "#ffb4a2");
+}
 
 // ---------- Desenho ----------
 function circulo(x, y, r, cor) { c.fillStyle = cor; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
@@ -271,7 +394,6 @@ function pedra() {
     const g = ctx.createLinearGradient(0, 0, w * .6, 0);
     g.addColorStop(0, stone.escuro); g.addColorStop(1, "rgba(0,0,0,0)");
     ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = stone.claro; ctx.fillRect(w - 3, 0, 3, h);
   };
   // corpo: três variações do mesmo bloco, para o padrão não repetir em escada
   const corpos = TORRE_GRUPOS.map(grupos => {
@@ -495,7 +617,7 @@ function cena() {
     // contorno primeiro (por baixo), depois o preenchimento: sem linhas internas entre as bolhas
     const bolhas = [[x, A * y, 20], [x + 22, A * y - 10, 26], [x + 48, A * y, 19]];
     c.beginPath(); for (const [bx, by, br] of bolhas) { c.moveTo(bx + br, by); c.arc(bx, by, br, 0, 7); }
-    c.strokeStyle = CONTORNO.cor; c.lineWidth = CONTORNO.w; c.lineJoin = "round"; c.stroke();
+    c.strokeStyle = CONTORNO.cor; c.lineWidth = CONTORNO.w * 1.6; c.lineJoin = "round"; c.stroke();
     c.beginPath(); for (const [bx, by, br] of bolhas) { c.moveTo(bx + br, by); c.arc(bx, by, br, 0, 7); }
     c.fillStyle = "#ffffff"; c.fill(); c.fillStyle = cen.nuvem; c.fill();   // base opaca esconde as linhas internas
   }
@@ -509,7 +631,7 @@ function cena() {
   c.fillStyle = cen.chao; c.fillRect(0, A - CHAO, L, CHAO);
   c.fillStyle = cen.chaoTopo; c.fillRect(0, A - CHAO, L, 8);
   c.strokeStyle = CONTORNO.cor; c.lineWidth = CONTORNO.w; c.beginPath(); c.moveTo(0, A - CHAO); c.lineTo(L, A - CHAO); c.stroke();
-  const desloca = estado === "fim" || estado === "pausa" || estado === "loja" || estado === "ranking" ? 0 : (tempo * 140) % 24;
+  const desloca = estado === "fim" || estado === "pausa" || estado === "loja" || estado === "ranking" || estado === "jogadores" ? 0 : (tempo * 140) % 24;
   for (let x = -desloca; x < L; x += 24) c.fillRect(x, A - CHAO + 8, 4, 10);
   for (const b of bambus) {
     bambu(b.x, 0, b.cima, true);
@@ -553,7 +675,7 @@ function desenharRanking() {
     texto((i + 1) + ".  " + r.nome, y + 18, 16, "#ffffff", 30, "left");
     texto(String(r.pontos), y + 18, 16, "#ffe14d", 330, "right");
   });
-  botao("Mudar nome", (L - 160) / 2, A - 124, 160, 36, mostrarNome, "#ffffffdd");
+  botao("Jogadores", (L - 160) / 2, A - 124, 160, 36, abrirJogadores, "#ffffffdd");
   botao("Voltar", (L - 160) / 2, A - 70, 160, 44, fecharRanking, "#ffb4a2");
 }
 
@@ -569,7 +691,9 @@ function desenhar() {
   }
   if (estado === "loja") { desenharLoja(); return; }
   if (estado === "ranking") { desenharRanking(); return; }
+  if (estado === "jogadores") { desenharJogadores(); return; }
   if (estado === "config") { desenharConfig(); return; }
+  if (pedindoNome) { desenharPedirNome(); return; }
   if (estado === "inicio") {
     texto("DragonFly", A * .25, 46, "#ffe14d");
     texto("Toque para voar", A * .6, 22);
@@ -578,6 +702,7 @@ function desenhar() {
     texto("Créditos: " + creditos, A * .6 + 62, 17, "#ffe14d");
     botao("Loja", L / 2 - 164, A * .6 + 80, 156, 44, abrirLoja);
     botao("Ranking", L / 2 + 8, A * .6 + 80, 156, 44, abrirRanking);
+    botao("Jogador: " + nome, (L - 220) / 2, A * .6 + 134, 220, 40, abrirJogadores, "#ffffffdd");
   } else {
     texto(String(pontos), 90, 52);
   }
@@ -662,7 +787,7 @@ window.claude?.hot?.snapshot(() => ({ estado, ave, bambus, pontos, tempo, fimEm 
 function retomar(d) {
   if (d && d.ave) {
     ({ estado, ave, bambus, pontos, tempo, fimEm } = d);
-    if (estado === "loja" || estado === "ranking" || estado === "config") estado = "inicio";
+    if (estado === "loja" || estado === "ranking" || estado === "config" || estado === "jogadores") estado = "inicio";
     pausar();
   }
 }
@@ -671,7 +796,7 @@ if (window.claude?.hot?.ready) window.claude.hot.ready(retomar); else retomar(wi
 const PASSO = 1 / 120;
 let antes = performance.now(), sobra = 0;
 let ultimoDesenho = 0;
-const VERSAO_JOGO = 'v12';
+const VERSAO_JOGO = 'v13';
 const INTERVALO_DESENHO = 0;   // sem limite: desenha a cada quadro da tela (60 ou mais); a física segue no passo fixo
 function quadro(agora) {
   sobra += Math.min(.1, (agora - antes) / 1000);
