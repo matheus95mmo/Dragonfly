@@ -34,7 +34,6 @@ li + li { border-top: 1px solid var(--linha); }
 .meio { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
 small { color: var(--fraco); font-size: 13px; }
 .valor { white-space: nowrap; font-weight: 600; }
-.entrada::before { content: ""; }
 .vazio, .dica { color: var(--fraco); font-size: 14px; margin: 8px 0; }
 
 .hodometro { background: var(--marca); color: #fff; border-radius: 14px; padding: 16px; margin-bottom: 12px; display: grid; grid-template-columns: 1fr auto; align-items: center; }
@@ -67,7 +66,6 @@ small { color: var(--fraco); font-size: 13px; }
 .coluna { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; background: none; padding: 0; border-radius: 0; }
 .barra { display: block; width: 100%; max-width: 28px; background: var(--serie); border-radius: 4px 4px 0 0; min-height: 0; flex: 0 0 auto; }
 .coluna small { font-size: 11px; font-weight: 400; border-top: 1px solid var(--linha); width: 100%; padding-top: 3px; white-space: nowrap; }
-.coluna .barra { max-height: calc(100% - 22px); }
 details { margin-top: 8px; font-size: 14px; }
 table { width: 100%; border-collapse: collapse; }
 td, th { padding: 6px 0; border-bottom: 1px solid var(--linha); text-align: left; }

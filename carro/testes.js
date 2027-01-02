@@ -39,3 +39,9 @@ test('estimativa anual precisa de 30 dias', () => {
   assert.equal(C.estimativaAnual(g, 'c', '2026-01-10'), null);
   assert.equal(Math.round(C.estimativaAnual(g, 'c', '2026-04-11')), 365);
 });
+
+test('custo por km considera só o trecho entre abastecimentos', () => {
+  const velho = { veiculo: 'c', tipo: 'manutencao', data: '2025-01-01', km: 100, valor: 999 };
+  assert.equal(C.custoPorKm([velho, ab(1000, 40, true), ab(1480, 40, true)], 'c'), 0.5);
+  assert.equal(C.custoPorKm([ab(1000, 40, true)], 'c'), null);
+});

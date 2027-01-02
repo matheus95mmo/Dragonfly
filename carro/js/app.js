@@ -92,7 +92,7 @@
     return `<div class="grafico" role="img" aria-label="${esc(descricao)}">
       <div class="leitura">Maior valor: ${formato(max)}</div>
       <div class="barras">${pontos.map(p => `<button type="button" class="coluna" data-dica="${esc(p.r)}: ${esc(formato(p.v))}" aria-label="${esc(p.r)}: ${esc(formato(p.v))}">
-        <span class="barra" style="height:${p.v > 0 ? Math.max(2, p.v / max * 100) : 0}%"></span><small>${esc(p.r)}</small></button>`).join('')}</div></div>
+        <span class="barra" style="height:calc((100% - 22px) * ${p.v / max})"></span><small>${esc(p.r)}</small></button>`).join('')}</div></div>
       <details><summary>Ver em tabela</summary><table>${pontos.map(p => `<tr><td>${esc(p.r)}</td><td>${formato(p.v)}</td></tr>`).join('')}</table></details>`;
   }
 
@@ -152,14 +152,13 @@
     relatorios() {
       const v = veiculo(), regs = registros(), trechos = C.consumos(dados.registros, v.id);
       const gastos = regs.filter(C.ehGasto), receitas = C.total(regs.filter(r => r.tipo === 'receita')), totalGasto = C.total(gastos);
-      const kms = gastos.concat(regs).map(r => r.km).filter(Boolean).concat(v.kmInicial || []);
-      const rodado = kms.length ? Math.max(...kms) - Math.min(...kms) : 0;
+      const porKm = C.custoPorKm(dados.registros, v.id);
       const anual = C.estimativaAnual(dados.registros, v.id, hoje());
       const meses = C.gastosPorMes(dados.registros, v.id, hoje(), 6).map(m => ({ r: m.mes.slice(5) + '/' + m.mes.slice(2, 4), v: m.valor }));
       const cons = trechos.slice(-8).map(t => ({ r: dataBR(t.data).slice(0, 5), v: t.kml }));
       const porTipo = ['abastecimento', 'manutencao', 'despesa'].map(t => [TIPOS[t][1], C.total(regs.filter(r => r.tipo === t))]);
       return `<div class="blocos">
-          ${bloco('Gasto total', dinheiro(totalGasto))}${bloco('Custo por km', rodado > 0 ? dinheiro(totalGasto / rodado) : '—')}
+          ${bloco('Gasto total', dinheiro(totalGasto))}${bloco('Custo por km', porKm ? dinheiro(porKm) : '—')}
           ${bloco('Estimativa por ano', anual ? dinheiro(anual) : '—')}${bloco('Saldo (receitas − gastos)', dinheiro(receitas - totalGasto))}</div>
         ${cartao('Gastos por mês', grafico(meses, dinheiro, 'Gastos dos últimos 6 meses'))}
         ${cartao('Consumo (km/L)', grafico(cons, x => num(x, 1) + ' km/L', 'Consumo nos últimos tanques') + (trechos.length ? '' : vazio('Precisa de dois abastecimentos com tanque cheio.')))}

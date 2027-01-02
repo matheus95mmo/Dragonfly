@@ -138,6 +138,17 @@
     return meses;
   }
 
+  // Custo por km entre o primeiro e o último abastecimento: só o trecho que foi acompanhado.
+  function custoPorKm(registros, vid) {
+    const a = doVeiculo(registros, vid).filter(r => r.tipo === 'abastecimento').sort((x, y) => x.km - y.km);
+    if (a.length < 2) return null;
+    const ini = a[0], fim = a[a.length - 1];
+    if (fim.km <= ini.km) return null;
+    // O combustível do último abastecimento ainda não foi rodado.
+    const gasto = total(doVeiculo(registros, vid).filter(r => ehGasto(r) && r !== fim && r.data >= ini.data && r.data <= fim.data));
+    return gasto / (fim.km - ini.km);
+  }
+
   // Estimativa anual: projeta os gastos dos últimos 12 meses (precisa de 30 dias de histórico).
   function estimativaAnual(registros, vid, hoje) {
     const corte = somaMeses(hoje, -12);
@@ -149,6 +160,6 @@
   }
 
   const api = { planoPadrao, paraData, paraISO, diasEntre, somaMeses, doVeiculo, kmAtual, kmPorDia, consumos, mediaKml,
-    ultimoServico, situacao, situacaoDocumento, ehGasto, total, gastosPorMes, estimativaAnual };
+    ultimoServico, situacao, situacaoDocumento, ehGasto, total, gastosPorMes, custoPorKm, estimativaAnual };
   if (typeof module !== 'undefined') module.exports = api; else raiz.Calc = api;
 })(this);
